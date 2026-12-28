@@ -1,3 +1,5 @@
+import { Confirm } from "./modal";
+import { MailCheck, Download } from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
 import {
@@ -47,7 +49,7 @@ export function Automation({
     });
   }
   return (
-    <section className="workspace stack">
+    <section className="workspace stack settings workflow">
       <h2>گردش کار هنگام ثبت تیکت</h2>
       <p>
         جدیدترین قانون منطبق اجرا می‌شود. در صورت تأخیر، تیکت با اولویت فوری به
@@ -116,6 +118,7 @@ export function Automation({
         </label>
         <button className="primary">افزودن قانون</button>
       </form>
+      {!!data?.flows.length && <h2>قوانین فعال</h2>}
       {data?.flows.map((f) => (
         <div key={f.id} className="row">
           <span>
@@ -131,31 +134,46 @@ export function Automation({
               .filter(Boolean)
               .join(" · ")}
           </span>
-          <button onClick={() => send("/" + f.id)}>حذف</button>
+          <Confirm
+            action="حذف"
+            title="حذف گردش کار"
+            description={`گردش کار «${f.category}» برای تیکت‌های جدید حذف شود؟`}
+            onConfirm={() => send("/" + f.id)}
+          />
         </div>
       ))}
       <h2>تعطیلات تقویم کاری</h2>
       <form
-        className="row"
+        className="row holiday"
         onSubmit={(e) => {
           e.preventDefault();
           send("/holidays/" + values(e.currentTarget).date, {});
         }}
       >
-        <input name="date" required type="date" />
+        <input aria-label="تاریخ تعطیلی" name="date" required type="date" />
         <button>ثبت تعطیلی</button>
       </form>
       {data?.days.map((day) => (
         <div key={day} className="row">
           {day}
-          <button onClick={() => send("/holidays/" + day)}>حذف</button>
+          <Confirm
+            action="حذف"
+            title="حذف تعطیلی"
+            description={`روز ${day} از تقویم تعطیلات حذف شود؟`}
+            onConfirm={() => send("/holidays/" + day)}
+          />
         </div>
       ))}
     </section>
   );
 }
 export function Deliveries({ run }: { run: Run }) {
-  const { data = [], mutate } = useSWR<
+  const {
+    data = [],
+    mutate,
+    error,
+    isLoading,
+  } = useSWR<
     {
       id: string;
       kind: string;
@@ -182,13 +200,42 @@ export function Deliveries({ run }: { run: Run }) {
   return (
     <section className="workspace stack">
       <h2>صد ارسال اخیر</h2>
-      {!data.length && <p>صف ارسال خالی است.</p>}
+      {error ? (
+        <p role="alert">دریافت صف ارسال ممکن نشد</p>
+      ) : isLoading ? (
+        <p>در حال دریافت…</p>
+      ) : (
+        !data.length && (
+          <div className="blank">
+            <MailCheck />
+            <h2>صف ارسال خالی است</h2>
+            <p>
+              وضعیت ارسال پیام‌ها و تعداد تلاش‌ها در این بخش نمایش داده می‌شود.
+            </p>
+          </div>
+        )
+      )}
       {data.map((j) => (
         <div className="row" key={j.id}>
           <b>
-            {j.kind} · {j.ticket ? "تیکت " + j.ticket : "بازیابی رمز"}
+            {(
+              {
+                email: "ایمیل",
+                sms: "پیامک",
+                voice: "تماس",
+                whatsapp: "واتس‌اپ",
+              } as Record<string, string>
+            )[j.kind] || j.kind}{" "}
+            ·{" "}
+            {j.ticket
+              ? "تیکت " + fa(Number(j.ticket))
+              : "ارسال " + fa(Number(j.id))}
           </b>
-          <span>
+          <span
+            className={
+              "badge " + (j.sent ? "resolved" : j.failed ? "failed" : "waiting")
+            }
+          >
             {j.sent ? "ارسال شد" : j.failed ? "ناموفق" : "در صف"} ·{" "}
             {fa(j.attempts)} تلاش
           </span>
@@ -211,9 +258,12 @@ export function Deliveries({ run }: { run: Run }) {
 }
 export function Report() {
   const [query, set] = useState("group=day");
-  const { data = [] } = useSWR<Record<string, string>[]>(
-    "reports?" + query,
-    (k: string) => api<Record<string, string>[]>(k),
+  const {
+    data = [],
+    error,
+    isLoading,
+  } = useSWR<Record<string, string>[]>("reports?" + query, (k: string) =>
+    api<Record<string, string>[]>(k),
   );
   return (
     <>
@@ -253,49 +303,59 @@ export function Report() {
           </select>
         </label>
         <button className="primary">اجرا</button>
-        <a href={"/api/reports/csv?" + query}>خروجی CSV</a>
+        <a href={"/api/reports/csv?" + query}>
+          <Download /> خروجی CSV
+        </a>
       </form>
-      <div className="table">
-        <table>
-          <thead>
-            <tr>
-              {[
-                "گروه",
-                "کل",
-                "پایان‌یافته",
-                "پاسخ (دقیقه)",
-                "حل (دقیقه)",
-                "تأخیر",
-                "رضایت",
-              ].map((x) => (
-                <th key={x}>{x}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((r) => (
-              <tr key={r.label}>
-                <td>
-                  {channels[r.label] ||
-                    priorities[r.label] ||
-                    status[r.label] ||
-                    r.label}
-                </td>
+      {error ? (
+        <p role="alert">گزارش دریافت نشد. تاریخ شروع و پایان را بررسی کنید.</p>
+      ) : isLoading ? (
+        <p>در حال دریافت گزارش…</p>
+      ) : !data.length ? (
+        <p>تیکتی در این بازه ثبت نشده است</p>
+      ) : (
+        <div className="table">
+          <table>
+            <thead>
+              <tr>
                 {[
-                  "total",
-                  "finished",
-                  "response_minutes",
-                  "resolution_minutes",
-                  "late",
-                  "satisfaction",
-                ].map((k) => (
-                  <td key={k}>{r[k] === null ? "—" : fa(Number(r[k]))}</td>
+                  "گروه",
+                  "کل",
+                  "پایان‌یافته",
+                  "پاسخ (دقیقه)",
+                  "حل (دقیقه)",
+                  "تأخیر",
+                  "رضایت",
+                ].map((x) => (
+                  <th key={x}>{x}</th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {data.map((r) => (
+                <tr key={r.label}>
+                  <td>
+                    {channels[r.label] ||
+                      priorities[r.label] ||
+                      status[r.label] ||
+                      r.label}
+                  </td>
+                  {[
+                    "total",
+                    "finished",
+                    "response_minutes",
+                    "resolution_minutes",
+                    "late",
+                    "satisfaction",
+                  ].map((k) => (
+                    <td key={k}>{r[k] === null ? "—" : fa(Number(r[k]))}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   );
 }

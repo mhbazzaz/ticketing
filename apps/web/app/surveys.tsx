@@ -1,3 +1,4 @@
+import { Confirm } from "./modal";
 import { useState } from "react";
 import useSWR from "swr";
 import { api, Run, fa, values } from "./common";
@@ -35,7 +36,8 @@ export function Surveys({ run }: { run: Run }) {
   const { data = [], mutate } = useSurveys();
   const [types, set] = useState(["rating"]);
   return (
-    <section className="workspace stack">
+    <section className="workspace stack settings surveys">
+      <h2>طراحی نظرسنجی</h2>
       <form
         className="stack"
         onSubmit={(e) => {
@@ -62,7 +64,7 @@ export function Surveys({ run }: { run: Run }) {
           <input required minLength={2} name="title" />
         </label>
         {types.map((type, i) => (
-          <div className="stack" key={i}>
+          <div className="stack question" key={i}>
             <div className="row">
               <label>
                 پرسش {fa(i + 1)}
@@ -116,16 +118,17 @@ export function Surveys({ run }: { run: Run }) {
           <p>{s.questions.map((q) => q.label).join(" / ")}</p>
           <Results id={s.id} />
           {s.active && (
-            <button
-              onClick={() =>
+            <Confirm
+              action="پایان نظرسنجی"
+              title="پایان نظرسنجی"
+              description={`ثبت پاسخ جدید برای «${s.title}» متوقف شود؟`}
+              onConfirm={() =>
                 run(async () => {
                   await api("surveys/" + s.id, undefined, "DELETE");
                   await mutate();
                 })
               }
-            >
-              پایان نظرسنجی
-            </button>
+            />
           )}
         </details>
       ))}

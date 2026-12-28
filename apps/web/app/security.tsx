@@ -23,7 +23,7 @@ export function Security({
     [saved, mark] = useState(0);
   const { mutate } = useSWRConfig();
   return (
-    <section className="workspace stack">
+    <section className="workspace stack settings security">
       <h2>ورود دومرحله‌ای</h2>
       <form
         className="stack"
@@ -54,6 +54,7 @@ export function Security({
             کد شش‌رقمی برنامه رمزساز
             <input
               key="code"
+              dir="ltr"
               inputMode="numeric"
               required
               name="code"
@@ -63,7 +64,13 @@ export function Security({
         ) : (
           <label>
             رمز عبور فعلی
-            <input key="password" type="password" name="password" required />
+            <input
+              key="password"
+              dir="ltr"
+              type="password"
+              name="password"
+              required
+            />
           </label>
         )}
         <button className="primary">
@@ -82,7 +89,7 @@ export function Security({
             .map((p) => (
               <details key={p.id}>
                 <summary>
-                  {p.name} · {p.email}
+                  <bdi>{p.name}</bdi> · <bdi dir="ltr">{p.email}</bdi>
                 </summary>
                 <form
                   className="stack"

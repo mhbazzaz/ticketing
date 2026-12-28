@@ -162,3 +162,87 @@ test("customer browses older messages and returns to the latest page", async ({
   await page.getByText("آخرین پیام‌ها").click();
   await expect(rows.last()).toContainText("پیام شماره 50");
 });
+test("reply and note drafts survive switching tickets and a delayed send", async ({
+  page,
+}) => {
+  await login(
+    page,
+    process.env.ADMIN_EMAIL || "admin@desk.test",
+    process.env.ADMIN_PASSWORD!,
+  );
+  const draft = page.locator(".compose textarea");
+  const subject = await page.locator(".thread h2").innerText();
+  await draft.fill("پیش‌نویس پاسخ");
+  await page.getByText("یادداشت داخلی", { exact: true }).click();
+  await expect(draft).toHaveValue("");
+  await draft.fill("برای همکاران");
+  await page.locator(".item").nth(1).click();
+  await expect(draft).toHaveValue("");
+  await page.locator(".item").filter({ hasText: subject }).first().click();
+  await expect(draft).toHaveValue("پیش‌نویس پاسخ");
+  await page.getByText("یادداشت داخلی", { exact: true }).click();
+  await expect(draft).toHaveValue("برای همکاران");
+  await page.getByText("پاسخ", { exact: true }).click();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/tickets/*/messages", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.getByText("ارسال پاسخ", { exact: true }).click();
+  await expect(page.getByText("در حال ارسال…", { exact: true })).toBeVisible();
+  await draft.fill("پیام بعدی");
+  release();
+  await expect(page.locator(".messages")).toContainText("پیش‌نویس پاسخ");
+  await expect(draft).toHaveValue("پیام بعدی");
+});
+
+test("editors and confirmation dialogs keep focus and fit a small screen", async ({
+  page,
+}) => {
+  await login(
+    page,
+    process.env.ADMIN_EMAIL || "admin@desk.test",
+    process.env.ADMIN_PASSWORD!,
+  );
+  await page.getByRole("button", { name: "دانشنامه", exact: true }).click();
+  const publish = page.getByRole("button", {
+    name: "انتشار مقاله",
+    exact: true,
+  });
+  await publish.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAccessibleName("انتشار مقاله");
+  await expect(dialog.locator("select")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(publish).toBeFocused();
+  await publish.click();
+  const title = "راهنمای مشتری " + Date.now();
+  await dialog.locator("[name=title]").fill(title);
+  await dialog
+    .locator("textarea")
+    .fill("در حساب کاربری، بخش سفارش‌ها را باز کنید.");
+  await dialog.getByText("ذخیره", { exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  const guide = page.locator(".guide").filter({ hasText: title });
+  await guide.locator("summary").click();
+  await guide.getByText("حذف", { exact: true }).click();
+  await expect(dialog.getByText("انصراف")).toBeFocused();
+  await dialog.getByText("انصراف").click();
+  await expect(guide).toBeVisible();
+  await guide.getByText("حذف", { exact: true }).click();
+  await dialog.getByText("حذف", { exact: true }).click();
+  await expect(guide).toHaveCount(0);
+  await page.setViewportSize({ width: 360, height: 560 });
+  await page.locator(".mobile-new").click();
+  await expect(dialog.getByText("ثبت تیکت", { exact: true })).toBeInViewport();
+  await dialog.locator("textarea").focus();
+  await expect(dialog.getByText("ثبت تیکت", { exact: true })).toBeInViewport();
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+    0,
+  );
+  await dialog.getByText("انصراف").click();
+  await expect(page.locator(".mobile-new")).toBeFocused();
+});

@@ -1,3 +1,4 @@
+import { Modal, Confirm } from "./modal";
 import { Feedback } from "./surveys";
 import { useState, useEffect, useRef } from "react";
 import useSWR from "swr";
@@ -10,7 +11,7 @@ import {
   Clock3,
   Star,
   BookOpen,
-  X,
+  FileText,
 } from "lucide-react";
 import type { User, Ticket, Entry, Article, Service } from "@desk/contracts";
 import {
@@ -47,14 +48,15 @@ async function attachment(form: HTMLFormElement) {
   });
   return { name: file.name, data };
 }
-function Upload() {
+function Upload({ disabled = false }: { disabled?: boolean }) {
   const [name, set] = useState("");
   return (
-    <label className="upload" title="پیوست تا ۲ مگابایت">
+    <label className="upload" title={name || "پیوست تا ۲ مگابایت"}>
       <Paperclip />
-      {name || "پیوست"}
+      <span>{name || "پیوست"}</span>
       <input
         aria-label="پیوست"
+        disabled={disabled}
         type="file"
         name="file"
         onChange={(e) => set(e.target.files?.[0]?.name || "")}
@@ -79,114 +81,134 @@ export function Create({
     category ? "articles?category=" + encodeURIComponent(category) : null,
     (k: string) => api<Article[]>(k),
   );
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
+  const [saving, setSaving] = useState(false);
   return (
-    <dialog ref={dialog} onCancel={close}>
+    <Modal title="تیکت جدید" close={close} busy={saving}>
       <form
-        className="stack"
+        className="modal-form"
         onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
           const data = values(form);
           run(async () => {
-            const result = await api<{ id: number }>("tickets", {
-              ...data,
-              owner: Number(data.owner) || undefined,
-              file: await attachment(form),
-            });
-            await refresh();
-            open(result.id);
+            setSaving(true);
+            try {
+              const result = await api<{ id: number }>("tickets", {
+                ...data,
+                owner: Number(data.owner) || undefined,
+                file: await attachment(form),
+              });
+              await refresh();
+              open(result.id);
+            } finally {
+              setSaving(false);
+            }
           });
         }}
       >
-        <div className="row">
-          <h2>تیکت جدید</h2>
-          <button type="button" aria-label="بستن" onClick={close}>
-            <X />
-          </button>
-        </div>
-        {me.role !== "customer" && (
+        <div className="modal-body stack">
+          {me.role !== "customer" && (
+            <label>
+              مشتری
+              <select required name="owner">
+                <option value="">انتخاب مشتری</option>
+                {people
+                  .filter((p) => p.role === "customer")
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} · {p.email}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
           <label>
-            مشتری
-            <select required name="owner">
-              <option value="">انتخاب مشتری</option>
-              {people
-                .filter((p) => p.role === "customer")
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} · {p.email}
-                  </option>
+            موضوع
+            <input
+              placeholder="موضوع درخواست را کوتاه بنویسید"
+              name="subject"
+              required
+              minLength={2}
+              maxLength={180}
+            />
+          </label>
+          <div className="field-grid">
+            <label>
+              دسته‌بندی
+              <select
+                name="category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                {categories.map((c) => (
+                  <option key={c}>{c}</option>
                 ))}
-            </select>
-          </label>
-        )}
-        <label>
-          موضوع
-          <input name="subject" required minLength={2} maxLength={180} />
-        </label>
-        <div className="row">
+              </select>
+            </label>
+            <label>
+              اولویت
+              <select name="priority" defaultValue="normal">
+                <Options map={priorities} />
+              </select>
+            </label>
+            <label>
+              کانال
+              <select name="channel">
+                <Options
+                  map={
+                    me.role === "customer"
+                      ? { portal: "پرتال", chat: "گفتگو" }
+                      : channels
+                  }
+                />
+              </select>
+            </label>
+          </div>
+          {current?.description && (
+            <small className="hint">{current.description}</small>
+          )}
+          {current?.field && (
+            <label>
+              {current.field}
+              <input name="answer" required minLength={2} maxLength={180} />
+            </label>
+          )}
+          {articles.map((a) => (
+            <details key={a.id}>
+              <summary>
+                <FileText />
+                راهنما · {a.title}
+              </summary>
+              <p>{a.body}</p>
+            </details>
+          ))}
           <label>
-            دسته‌بندی
-            <select
-              name="category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              {categories.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            اولویت
-            <select name="priority" defaultValue="normal">
-              <Options map={priorities} />
-            </select>
-          </label>
-          <label>
-            کانال
-            <select name="channel">
-              <Options
-                map={
-                  me.role === "customer"
-                    ? { portal: "پرتال", chat: "گفتگو" }
-                    : channels
-                }
-              />
-            </select>
+            شرح درخواست
+            <textarea
+              name="body"
+              placeholder="جزئیات درخواست و مراحل انجام‌شده را بنویسید…"
+              required
+              rows={4}
+              maxLength={12000}
+            />
           </label>
         </div>
-        <small>{current?.description}</small>
-        {current?.field && (
-          <label>
-            {current.field}
-            <input name="answer" required minLength={2} maxLength={180} />
-          </label>
-        )}
-        {articles.map((a) => (
-          <details key={a.id}>
-            <summary>راهنما · {a.title}</summary>
-            <p>{a.body}</p>
-          </details>
-        ))}
-        <label>
-          شرح درخواست
-          <textarea name="body" required rows={5} maxLength={12000} />
-        </label>
         {message && (
           <p className="late" role="alert">
             {message}
           </p>
         )}
-        <div className="row">
-          <Upload />
-          <button className="primary">ثبت تیکت</button>
-        </div>
+        <footer>
+          <Upload disabled={saving} />
+          <button type="button" disabled={saving} onClick={close}>
+            انصراف
+          </button>
+          <button className="primary" disabled={saving}>
+            {saving ? "در حال ثبت…" : "ثبت تیکت"}
+          </button>
+        </footer>
       </form>
-    </dialog>
+    </Modal>
   );
 }
 export const threadPath = (id: number) => "tickets/" + id + "?take=50";
@@ -199,7 +221,15 @@ export function Thread({
   run,
   refresh,
   back,
-}: Props & { id: number; back: () => void }) {
+  drafts,
+  saveDraft,
+}: Props & {
+  drafts: Map<string, string>;
+  saveDraft: (key: string, value: string, submitted?: string) => void;
+  id: number;
+  back: () => void;
+}) {
+  const [queued, setQueued] = useState(false);
   const path = "tickets/" + id;
   const { data, mutate, error } = useSWR<ThreadPage>(
     threadPath(id),
@@ -214,8 +244,13 @@ export function Thread({
   );
   const visible = cursor ? older.data : data;
   const [note, setNote] = useState(false),
-    [text, setText] = useState(""),
+    [sending, setSending] = useState(false),
     [version, setVersion] = useState(0);
+  const draftKey = id + (note ? "-private" : "-public");
+  const text = drafts.get(draftKey) || "";
+  function setText(value: string) {
+    saveDraft(draftKey, value);
+  }
   const { data: articles = [] } = useSWR<Article[]>(
     me.role !== "customer" ? "articles" : null,
     (k: string) => api<Article[]>(k),
@@ -246,7 +281,9 @@ export function Thread({
           <button className="back" aria-label="بازگشت" onClick={back}>
             <ArrowRight />
           </button>
-          <span>تیکت #{fa(id)}</span>
+          <b>
+            تیکت <bdi dir="ltr">#{fa(id)}</bdi>
+          </b>
           <span>·</span>
           {t.category} ·{" "}
           {channels[t.channel] ||
@@ -255,51 +292,65 @@ export function Thread({
             ]}
           <span className={"badge " + t.status}>{status[t.status]}</span>
         </div>
-        <h2>{t.subject}</h2>
+        <h2>
+          <bdi>{t.subject}</bdi>
+        </h2>
         {agent && (
           <div className="line controls">
-            <select
-              aria-label="وضعیت"
-              value={t.status}
-              onChange={(e) => change({ status: e.target.value })}
-            >
-              <Options map={status} />
-            </select>
-            <select
-              aria-label="اولویت"
-              value={t.priority}
-              onChange={(e) => change({ priority: e.target.value })}
-            >
-              <Options map={priorities} />
-            </select>
-            <select
-              aria-label="کارشناس"
-              disabled={
-                me.role === "agent" && !me.permissions?.includes("assign")
-              }
-              value={t.agent || ""}
-              onChange={(e) =>
-                change({ agent: Number(e.target.value) || null })
-              }
-            >
-              <option value="">بدون مسئول</option>
-              {people
-                .filter((p) => p.role !== "customer")
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
+            <label>
+              وضعیت
+              <select
+                aria-label="وضعیت"
+                value={t.status}
+                onChange={(e) => change({ status: e.target.value })}
+              >
+                <Options map={status} />
+              </select>
+            </label>
+            <label>
+              اولویت
+              <select
+                aria-label="اولویت"
+                value={t.priority}
+                onChange={(e) => change({ priority: e.target.value })}
+              >
+                <Options map={priorities} />
+              </select>
+            </label>
+            <label>
+              کارشناس
+              <select
+                aria-label="کارشناس"
+                disabled={
+                  me.role === "agent" && !me.permissions?.includes("assign")
+                }
+                value={t.agent || ""}
+                onChange={(e) =>
+                  change({ agent: Number(e.target.value) || null })
+                }
+              >
+                <option value="">بدون مسئول</option>
+                {people
+                  .filter((p) => p.role !== "customer")
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              دسته‌بندی
+              <select
+                aria-label="دسته‌بندی"
+                value={t.category}
+                onChange={(e) => change({ category: e.target.value })}
+              >
+                {categories.map((c) => (
+                  <option key={c}>{c}</option>
                 ))}
-            </select>
-            <select
-              aria-label="دسته‌بندی"
-              value={t.category}
-              onChange={(e) => change({ category: e.target.value })}
-            >
-              {categories.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
+              </select>
+            </label>
           </div>
         )}
         {["pending", "rejected"].includes(t.approval) && (
@@ -330,17 +381,21 @@ export function Thread({
           <small className="late">به مسئول پیگیری ارجاع شد</small>
         )}
         {agent && t.channel === "phone" && (
-          <button
-            onClick={() => {
-              if (confirm("تماس با مشتری برقرار شود؟"))
+          <div className="line">
+            <Confirm
+              title="تماس با مشتری"
+              description="پس از تأیید، درخواست تماس با مشتری در صف قرار می‌گیرد."
+              action="تماس برگشتی"
+              danger={false}
+              onConfirm={() =>
                 run(async () => {
                   await api("callback/" + id, {});
-                  alert("تماس در صف قرار گرفت");
-                });
-            }}
-          >
-            تماس برگشتی
-          </button>
+                  setQueued(true);
+                })
+              }
+            />
+            {queued && <small role="status">تماس در صف قرار گرفت</small>}
+          </div>
         )}
       </header>
       <div className="messages" ref={area}>
@@ -370,8 +425,18 @@ export function Thread({
           >
             <div className="line">
               <Avatar name={m.name} />
-              <b>{m.name}</b>
-              {m.internal && <LockKeyhole />}
+              <b>
+                <bdi>{m.name}</bdi>
+              </b>
+              {m.author === me.id && !m.internal && (
+                <small className="self">شما</small>
+              )}
+              {m.internal && (
+                <small className="private-label">
+                  <LockKeyhole />
+                  خصوصی
+                </small>
+              )}
               <time>{date(m.created)}</time>
             </div>
             <p dir="auto">{m.body}</p>
@@ -417,21 +482,28 @@ export function Thread({
           e.preventDefault();
           const form = e.currentTarget;
           run(async () => {
-            await api(path + "/messages", {
-              body: text,
-              internal: note,
-              file: await attachment(form),
-            });
-            setHistory([]);
-            setText("");
-            setVersion((v) => v + 1);
-            await Promise.all([mutate(), refresh()]);
+            setSending(true);
+            try {
+              await api(path + "/messages", {
+                body: text,
+                internal: note,
+                file: await attachment(form),
+              });
+              setHistory([]);
+              saveDraft(draftKey, "", text);
+              setVersion((v) => v + 1);
+              await Promise.all([mutate(), refresh()]);
+            } finally {
+              setSending(false);
+            }
           });
         }}
       >
         <div className="line tabs">
           <button
             type="button"
+            aria-pressed={!note}
+            disabled={sending}
             className={!note ? "active" : ""}
             onClick={() => setNote(false)}
           >
@@ -441,6 +513,8 @@ export function Thread({
           {agent && (
             <button
               type="button"
+              aria-pressed={note}
+              disabled={sending}
               className={note ? "active" : ""}
               onClick={() => setNote(true)}
             >
@@ -450,6 +524,8 @@ export function Thread({
           )}
         </div>
         <textarea
+          dir={text ? "auto" : "rtl"}
+          aria-label={note ? "متن یادداشت" : "متن پاسخ"}
           value={text}
           required
           maxLength={12000}
@@ -462,7 +538,7 @@ export function Thread({
         />
         <div className="row">
           <div className="line">
-            <Upload key={version} />
+            <Upload disabled={sending} key={version + draftKey} />
             {agent && articles.length > 0 && (
               <label className="upload">
                 <BookOpen />
@@ -485,10 +561,12 @@ export function Thread({
           <button
             className="primary"
             disabled={
-              !text.trim() || (agent && !note && t.approval === "pending")
+              sending ||
+              !text.trim() ||
+              (agent && !note && ["pending", "rejected"].includes(t.approval))
             }
           >
-            {note ? "ثبت یادداشت" : "ارسال پاسخ"}
+            {sending ? "در حال ارسال…" : note ? "ثبت یادداشت" : "ارسال پاسخ"}
             <Send />
           </button>
         </div>

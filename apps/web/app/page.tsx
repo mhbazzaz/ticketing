@@ -5,6 +5,7 @@ import { Surveys } from "./surveys";
 import { Automation, Deliveries } from "./operations";
 import useSWR, { useSWRConfig } from "swr";
 import {
+  CalendarDays,
   ShieldCheck,
   ClipboardList,
   GitBranch,
@@ -113,6 +114,17 @@ export default function Home() {
   );
 }
 function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
+  const [drafts, setDrafts] = useState<Map<string, string>>(() => new Map());
+  function saveDraft(key: string, value: string, submitted?: string) {
+    setDrafts((previous) => {
+      if (submitted !== undefined && previous.get(key) !== submitted)
+        return previous;
+      const next = new Map(previous);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    });
+  }
   const agent = me.role !== "customer";
   const canRead = me.role !== "agent" || !!me.permissions?.includes("tickets");
   const [page, go] = useState(canRead ? 0 : 1),
@@ -124,6 +136,26 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
     [priority, setP] = useState(""),
     [state, setS] = useState(""),
     [filters, expand] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const desktop = window.matchMedia("(min-width:1121px)");
+    const close = () => toggle(false);
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        close();
+        menuButton.current?.focus();
+      }
+    };
+    desktop.addEventListener("change", close);
+    window.addEventListener("keydown", escape);
+    sidebar.current?.querySelector<HTMLButtonElement>("nav .current")?.focus();
+    return () => {
+      desktop.removeEventListener("change", close);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [menu]);
   const { data: people = [] } = useSWR<User[]>(
     agent ? (modal || page === 2 ? "people" : "people?scope=staff") : null,
     (k: string) => api<User[]>(k),
@@ -225,7 +257,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
           onClick={() => toggle(false)}
         />
       )}
-      <aside className={menu ? "visible" : ""}>
+      <aside ref={sidebar} id="navigation" className={menu ? "visible" : ""}>
         <Logo />
         <button
           className="primary"
@@ -238,7 +270,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
           <Plus />
           تیکت جدید
         </button>
-        <nav>
+        <nav aria-label="بخش‌ها">
           {pages.map((title, i) => {
             const Icon = icons[i];
             return (
@@ -252,6 +284,8 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                 me.role === "admin") && (
                 <button
                   key={i}
+                  aria-current={page === i ? "page" : undefined}
+                  data-section={i === 4 || i === 9 ? "start" : undefined}
                   className={page === i ? "current" : ""}
                   onClick={() => navigate(i)}
                 >
@@ -297,6 +331,9 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
           <div className="line">
             <button
               className="menu"
+              ref={menuButton}
+              aria-controls="navigation"
+              aria-expanded={menu}
               aria-label="منو"
               onClick={() => toggle(true)}
             >
@@ -305,7 +342,17 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
             <h1>{pages[page]}</h1>
           </div>
           <div className="line">
-            <time>
+            {canRead && (
+              <button
+                className="mobile-new primary"
+                onClick={() => show(true)}
+                aria-label="ایجاد تیکت"
+              >
+                <Plus />
+              </button>
+            )}
+            <time className="today">
+              <CalendarDays />
               {new Date().toLocaleDateString("fa-IR", {
                 weekday: "long",
                 day: "numeric",
@@ -315,9 +362,8 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
             <button
               aria-label="تازه‌سازی"
               onClick={() => {
-                void refresh();
-                if (page === 3) void revalidate("reports/dashboard");
-                if (selected) void revalidate(threadPath(selected.id));
+                void revalidate((k) => typeof k === "string" && k !== "me");
+                void revalidate("me");
               }}
             >
               <RefreshCw />
@@ -341,6 +387,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                   <button
                     className={filters || priority || state ? "current" : ""}
                     aria-label="فیلترها"
+                    aria-expanded={filters}
                     onClick={() => expand(!filters)}
                   >
                     <SlidersHorizontal />
@@ -376,6 +423,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                   {tabs.map((tab, i) => (
                     <button
                       key={tab}
+                      aria-pressed={filter === i}
                       className={filter === i ? "active" : ""}
                       onClick={() => {
                         setHistory([]);
@@ -394,27 +442,30 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                       "item " + (selected?.id === t.id ? "selected" : "")
                     }
                     key={t.id}
+                    aria-current={selected?.id === t.id ? "true" : undefined}
                     onClick={() => pick(t.id)}
                   >
-                    <div className="row">
-                      <div className="line">
-                        <Avatar name={t.customer} />
-                        {t.customer}
+                    <Avatar name={t.customer} />
+                    <div className="ticket-summary">
+                      <div className="row">
+                        <bdi>{t.customer}</bdi>
                         {t.channel === "chat" && <MessageCircle />}
+                        <time>{age(t.updated)}</time>
                       </div>
-                      <time>{age(t.updated)}</time>
-                    </div>
-                    <strong>{t.subject}</strong>
-                    <div className="row">
+                      <strong>
+                        <bdi>{t.subject}</bdi>
+                      </strong>
                       <div className="line">
                         <span className={"badge " + t.status}>
                           {status[t.status]}
                         </span>
-                        <span className={t.priority + " priority"}>
+                        <span className={"priority " + t.priority}>
                           {priorities[t.priority]}
                         </span>
+                        <bdi dir="ltr" className="ticket-id">
+                          #{fa(t.id)}
+                        </bdi>
                       </div>
-                      <time>#{fa(t.id)}</time>
                     </div>
                   </button>
                 ))}
@@ -457,6 +508,8 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
             {selected ? (
               <Thread
                 key={selected.id}
+                drafts={drafts}
+                saveDraft={saveDraft}
                 id={selected.id}
                 {...props}
                 back={() => pick(0)}
@@ -477,7 +530,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
         ) : page === 6 ? (
           <Automation {...props} />
         ) : (
-          <Workspace key={page} {...props} page={page} />
+          <Workspace message={message} key={page} {...props} page={page} />
         )}
       </div>
       {modal && (

@@ -76,19 +76,19 @@ export const values = (form: HTMLFormElement) =>
 export function Logo() {
   return (
     <div className="logo">
-      <svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden>
+      <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden>
         <path
-          fill="#00785e"
-          d="M2 16A14 14 0 0 1 16 2h18v16a14 14 0 0 1-14 14h-9l-9 4z"
+          d="M4 19A15 15 0 0 1 19 4H36V20A15 15 0 0 1 21 35H4l4-6a15 15 0 0 1-4-10Z"
+          fill="var(--brand)"
         />
         <path
-          d="M10 15h16M10 21h10"
+          d="M12 17h16M18 23h10"
           stroke="white"
-          strokeWidth="3.5"
+          strokeWidth="3"
           strokeLinecap="round"
         />
       </svg>
-      رسا
+      رسا <span>میز پشتیبانی</span>
     </div>
   );
 }
@@ -96,11 +96,8 @@ export function Avatar({ name }: { name: string }) {
   return (
     <span
       className="avatar"
-      style={{
-        background: ["#f8e4ce", "#e8e2fa", "#daebfc", "#d5eee3", "#f6dfe5"][
-          name.charCodeAt(0) % 5
-        ],
-      }}
+      data-tone={Array.from(name).reduce((n, c) => n + c.charCodeAt(0), 0) % 6}
+      aria-hidden="true"
     >
       {name
         .split(" ")
@@ -132,7 +129,14 @@ export function Credentials({ name }: { name: boolean }) {
       )}
       <label>
         ایمیل
-        <input type="email" dir="ltr" required name="email" />
+        <input
+          type="email"
+          dir="ltr"
+          required
+          name="email"
+          autoComplete="email"
+          placeholder="name@example.com"
+        />
       </label>
       <label>
         رمز عبور
@@ -141,6 +145,7 @@ export function Credentials({ name }: { name: boolean }) {
           name="password"
           dir="ltr"
           type="password"
+          autoComplete={name ? "new-password" : "current-password"}
           minLength={10}
           placeholder="حداقل ۱۰ نویسه"
         />
@@ -228,6 +233,7 @@ export function Login({
             <label>
               کد رمزساز (در صورت فعال بودن)
               <input
+                dir="ltr"
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 name="code"

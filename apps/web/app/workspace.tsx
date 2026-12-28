@@ -1,3 +1,6 @@
+import { Modal, Confirm } from "./modal";
+import { Plus } from "lucide-react";
+import { FileText, Search, Layers, Workflow } from "lucide-react";
 import { Report } from "./operations";
 import useSWR, { useSWRConfig } from "swr";
 import { useState } from "react";
@@ -12,7 +15,8 @@ export function Workspace({
   me,
   people,
   run,
-}: Props & { page: number }) {
+  message,
+}: Props & { page: number; message: string }) {
   const { mutate } = useSWRConfig();
   const { data: articles = [] } = useSWR<Article[]>(
     page === 1 ? "articles" : null,
@@ -34,7 +38,7 @@ export function Workspace({
     statuses?: Record<string, number>;
     workload?: Record<string, number>;
   };
-  const { data: stats } = useSWR<Stats>(
+  const { data: stats, error: statsError } = useSWR<Stats>(
     page === 3 ? "reports/dashboard" : null,
     (k: string) => api<Stats>(k),
     { refreshInterval: 60000 },
@@ -47,6 +51,14 @@ export function Workspace({
     "تأخیر در حل": stats ? fa(stats.delayed) : "…",
     "میانگین رضایت از ۵": stats?.satisfaction ? fa(stats.satisfaction) : "—",
   };
+  const staff = people.filter((p) => p.role !== "customer");
+  const maxLoad = Math.max(1, ...Object.values(stats?.workload ?? {}));
+  const matches = (value: string) =>
+    value.toLowerCase().includes(q.trim().toLowerCase());
+  const results = people.filter((p) => matches(p.name + " " + p.email));
+  const guides = articles.filter((a) =>
+    matches(a.title + " " + a.category + " " + a.body),
+  );
   const path =
     page === 1
       ? "articles"
@@ -55,221 +67,320 @@ export function Workspace({
         : page === 5
           ? "services"
           : "rules";
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const editorTitle =
+    page === 1
+      ? "انتشار مقاله"
+      : page === 2
+        ? "افزودن کارشناس"
+        : page === 5
+          ? "افزودن یا ویرایش خدمت"
+          : "تعریف یا تغییر قانون";
+  const close = () => setEditing(false);
   function remove(key: string | number) {
-    if (confirm("حذف شود؟"))
-      run(async () => {
-        await api(path + "/" + encodeURIComponent(key), undefined, "DELETE");
-        await mutate(path);
-      });
+    run(async () => {
+      await api(path + "/" + encodeURIComponent(key), undefined, "DELETE");
+      await mutate(path);
+    });
   }
   return (
-    <section className="workspace stack">
+    <section className="workspace stack" data-page={page}>
       {page === 3 ? (
         <>
-          <div className="metrics">
-            {Object.entries(metrics).map(([k, v]) => (
-              <div key={k}>
-                {k}
-                <h1>{v}</h1>
+          <h2>
+            نمای کلی <small>همهٔ بازه‌ها</small>
+          </h2>
+          {statsError ? (
+            <p role="alert">دریافت آمار ممکن نشد</p>
+          ) : (
+            <>
+              <div className="metrics">
+                {Object.entries(metrics).map(([k, v]) => (
+                  <div key={k}>
+                    {k}
+                    <strong>{v}</strong>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <Report />
-          <h2>وضعیت تیکت‌ها</h2>
-          {Object.entries(status).map(([k, v]) => {
-            const n = stats?.statuses?.[k] ?? 0;
-            return (
-              <div key={k} className="row">
-                {v}
-                <progress value={n} max={stats?.total || 1} />
-                {fa(n)}
+              <div className="charts">
+                <section>
+                  <h2>وضعیت تیکت‌ها</h2>
+                  {Object.entries(status).map(([k, v]) => {
+                    const n = stats?.statuses?.[k] ?? 0;
+                    return (
+                      <div key={k} className="bar" data-status={k}>
+                        <span>{v}</span>
+                        <progress
+                          aria-label={v}
+                          value={n}
+                          max={stats?.total || 1}
+                        />
+                        <b>{fa(n)}</b>
+                      </div>
+                    );
+                  })}
+                </section>
+                <section>
+                  <h2>
+                    بار کاری کارشناسان <small>تیکت فعال</small>
+                  </h2>
+                  {staff.map((p) => (
+                    <div className="bar workload" key={p.id}>
+                      <span className="line">
+                        <Avatar name={p.name} />
+                        <bdi>{p.name}</bdi>
+                      </span>
+                      <progress
+                        aria-label={p.name}
+                        value={stats?.workload?.[p.id] ?? 0}
+                        max={maxLoad}
+                      />
+                      <b>{fa(stats?.workload?.[p.id] ?? 0)}</b>
+                    </div>
+                  ))}
+                </section>
               </div>
-            );
-          })}
-          <h2>بار کاری کارشناسان</h2>
-          {people
-            .filter((p) => p.role !== "customer")
-            .map((p) => (
-              <div className="row" key={p.id}>
-                {p.name}
-                <b>{fa(stats?.workload?.[p.id] ?? 0)} تیکت فعال</b>
-              </div>
-            ))}
+            </>
+          )}
+          <section className="breakdown">
+            <Report />
+          </section>
         </>
       ) : (
         <>
-          {(admin ||
-            (page === 1 &&
-              me.role === "agent" &&
-              me.permissions?.includes("publish"))) && (
-            <details>
-              <summary>
-                {page === 1
-                  ? "انتشار یا به‌روزرسانی مقاله با همان عنوان"
-                  : page === 2
-                    ? "افزودن کارشناس"
-                    : page === 5
-                      ? "افزودن یا ویرایش خدمت"
-                      : "تعریف یا تغییر قانون"}
-              </summary>
-              <form
-                className="stack"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const form = e.currentTarget;
-                  const data = values(form);
-                  run(async () => {
-                    await api(
-                      path,
-                      page === 4
-                        ? {
-                            ...data,
-                            calendar: !!data.calendar,
-                            agent: Number(data.agent),
-                            hours: Number(data.hours),
-                            followup: Number(data.followup),
-                            resolution: Number(data.resolution),
+          <div className="workspace-tools">
+            {(admin ||
+              (page === 1 &&
+                me.role === "agent" &&
+                me.permissions?.includes("publish"))) && (
+              <div className="editor-bar">
+                <button className="primary" onClick={() => setEditing(true)}>
+                  <Plus />
+                  {editorTitle}
+                </button>
+                {editing && (
+                  <Modal title={editorTitle} close={close} busy={saving}>
+                    <form
+                      className="modal-form"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const form = e.currentTarget;
+                        const data = values(form);
+                        run(async () => {
+                          setSaving(true);
+                          try {
+                            await api(
+                              path,
+                              page === 4
+                                ? {
+                                    ...data,
+                                    calendar: !!data.calendar,
+                                    agent: Number(data.agent),
+                                    hours: Number(data.hours),
+                                    followup: Number(data.followup),
+                                    resolution: Number(data.resolution),
+                                  }
+                                : data,
+                            );
+                            close();
+                            await mutate(page === 2 ? "people" : path);
+                            if (page === 2) await mutate("people?scope=staff");
+                          } finally {
+                            setSaving(false);
                           }
-                        : data,
-                    );
-                    form.reset();
-                    await mutate(page === 2 ? "people" : path);
-                    if (page === 2) await mutate("people?scope=staff");
-                  });
-                }}
-              >
-                {page !== 2 && page !== 5 && (
-                  <label>
-                    دسته‌بندی
-                    <select name="category">
-                      {categories.map((c) => (
-                        <option key={c}>{c}</option>
-                      ))}
-                    </select>
-                  </label>
+                        });
+                      }}
+                    >
+                      <div className="modal-body stack">
+                        {page === 1 && (
+                          <small>
+                            اگر عنوان تکراری باشد، مقالهٔ قبلی به‌روزرسانی
+                            می‌شود.
+                          </small>
+                        )}
+                        {page !== 2 && page !== 5 && (
+                          <label>
+                            دسته‌بندی
+                            <select name="category">
+                              {categories.map((c) => (
+                                <option key={c}>{c}</option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                        {page === 1 ? (
+                          <>
+                            <label>
+                              عنوان
+                              <input required name="title" />
+                            </label>
+                            <label>
+                              متن
+                              <textarea rows={5} required name="body" />
+                            </label>
+                          </>
+                        ) : page === 5 ? (
+                          <>
+                            <label>
+                              نام خدمت
+                              <input name="category" required minLength={2} />
+                            </label>
+                            <label>
+                              توضیح
+                              <input
+                                name="description"
+                                required
+                                minLength={2}
+                              />
+                            </label>
+                            <label>
+                              عنوان فیلد الزامی در فرم تیکت (اختیاری)
+                              <input name="field" />
+                            </label>
+                          </>
+                        ) : page === 2 ? (
+                          <Credentials name />
+                        ) : (
+                          <>
+                            <label>
+                              کارشناس
+                              <select name="agent">
+                                {people
+                                  .filter((p) => p.role !== "customer")
+                                  .map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                      {p.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            </label>
+                            <label className="check">
+                              <input type="checkbox" name="calendar" />
+                              فقط ساعت کاری (شنبه تا چهارشنبه، ۹ تا ۱۷ تهران)
+                            </label>
+                            <div className="field-grid">
+                              <label>
+                                اولین پاسخ (ساعت)
+                                <input
+                                  required
+                                  type="number"
+                                  min="1"
+                                  max="720"
+                                  name="hours"
+                                />
+                              </label>
+                              <label>
+                                پاسخ بعدی (ساعت)
+                                <input
+                                  required
+                                  type="number"
+                                  name="followup"
+                                  min="1"
+                                  max="720"
+                                  defaultValue={8}
+                                />
+                              </label>
+                              <label>
+                                حل (ساعت)
+                                <input
+                                  required
+                                  type="number"
+                                  name="resolution"
+                                  min="1"
+                                  max="8760"
+                                  defaultValue={72}
+                                />
+                              </label>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                      {message && (
+                        <p role="alert" className="late">
+                          {message}
+                        </p>
+                      )}
+                      <footer>
+                        <button type="button" onClick={close} disabled={saving}>
+                          انصراف
+                        </button>
+                        <button disabled={saving} className="primary">
+                          {saving ? "در حال ذخیره…" : "ذخیره"}
+                        </button>
+                      </footer>
+                    </form>
+                  </Modal>
                 )}
-                {page === 1 ? (
-                  <>
-                    <label>
-                      عنوان
-                      <input required name="title" />
-                    </label>
-                    <label>
-                      متن
-                      <textarea rows={5} required name="body" />
-                    </label>
-                  </>
-                ) : page === 5 ? (
-                  <>
-                    <label>
-                      نام خدمت
-                      <input name="category" required minLength={2} />
-                    </label>
-                    <label>
-                      توضیح
-                      <input name="description" required minLength={2} />
-                    </label>
-                    <label>
-                      عنوان فیلد الزامی در فرم تیکت (اختیاری)
-                      <input name="field" />
-                    </label>
-                  </>
-                ) : page === 2 ? (
-                  <Credentials name />
-                ) : (
-                  <>
-                    <label>
-                      کارشناس
-                      <select name="agent">
-                        {people
-                          .filter((p) => p.role !== "customer")
-                          .map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <label className="check">
-                      <input type="checkbox" name="calendar" />
-                      فقط ساعت کاری (شنبه تا چهارشنبه، ۹ تا ۱۷ تهران)
-                    </label>
-                    <label>
-                      مهلت اولین پاسخ به ساعت
-                      <input
-                        required
-                        type="number"
-                        min="1"
-                        max="720"
-                        name="hours"
-                      />
-                    </label>
-                    <label>
-                      مهلت پاسخ بعدی به ساعت
-                      <input
-                        required
-                        type="number"
-                        name="followup"
-                        min="1"
-                        max="720"
-                        defaultValue={8}
-                      />
-                    </label>
-                    <label>
-                      مهلت حل به ساعت
-                      <input
-                        required
-                        type="number"
-                        name="resolution"
-                        min="1"
-                        max="8760"
-                        defaultValue={72}
-                      />
-                    </label>
-                  </>
-                )}
-                <button className="primary">ذخیره</button>
-              </form>
-            </details>
-          )}
-          {page !== 4 && page !== 5 && (
-            <input
-              placeholder="جستجو…"
-              value={q}
-              onChange={(e) => set(e.target.value)}
-            />
-          )}
+              </div>
+            )}
+            {page !== 4 && page !== 5 && (
+              <label className="search directory">
+                <Search />
+                <input
+                  aria-label="جستجو"
+                  placeholder={
+                    page === 1
+                      ? "جستجو در عنوان، دسته و متن مقاله…"
+                      : "جستجو با نام یا ایمیل…"
+                  }
+                  value={q}
+                  onChange={(e) => set(e.target.value)}
+                />
+                <small>
+                  {fa(page === 1 ? guides.length : results.length)}{" "}
+                  {page === 1 ? "مقاله" : "نفر"}
+                </small>
+              </label>
+            )}
+          </div>
           {page === 1 ? (
-            articles
-              .filter((a) => (a.title + a.body + a.category).includes(q))
-              .map((a) => (
-                <details key={a.id}>
+            !guides.length && q ? (
+              <p>مقاله‌ای پیدا نشد</p>
+            ) : (
+              guides.map((a) => (
+                <details className="guide" key={a.id}>
                   <summary>
-                    {a.title} · {a.category}
+                    <FileText />
+                    <bdi>{a.title}</bdi>
+                    <small>{a.category}</small>
                   </summary>
                   <p>{a.body}</p>
-                  {admin && <button onClick={() => remove(a.id)}>حذف</button>}
+                  {admin && (
+                    <Confirm
+                      title="حذف مقاله"
+                      description={`مقالهٔ «${a.title}» حذف شود؟`}
+                      action="حذف"
+                      onConfirm={() => remove(a.id)}
+                    />
+                  )}
                 </details>
               ))
+            )
           ) : page === 2 ? (
-            people
-              .filter((p) => (p.name + p.email).includes(q))
-              .map((p) => (
+            !results.length && q ? (
+              <p>مخاطبی پیدا نشد</p>
+            ) : (
+              results.map((p) => (
                 <div className="line person" key={p.id}>
                   <Avatar name={p.name} />
-                  {p.name}
-                  <time>{p.email}</time>
-                  {
-                    { customer: "مشتری", agent: "کارشناس", admin: "مدیر" }[
-                      p.role
-                    ]
-                  }
+                  <bdi>{p.name}</bdi>
+                  <bdi dir="ltr">{p.email}</bdi>
+                  <small>
+                    {
+                      { customer: "مشتری", agent: "کارشناس", admin: "مدیر" }[
+                        p.role
+                      ]
+                    }
+                  </small>
                 </div>
               ))
+            )
           ) : page === 5 ? (
             services.map((s) => (
-              <div key={s.category}>
-                <b>{s.category}</b> · {s.description}{" "}
+              <div className="service line" key={s.category}>
+                <Layers />
+                <b>{s.category}</b> <span>{s.description}</span>
                 {s.field && " · " + s.field}
               </div>
             ))
@@ -279,11 +390,20 @@ export function Workspace({
                 {r.category} · {people.find((p) => p.id === r.agent)?.name} ·
                 پاسخ اول {fa(r.hours)}، بعدی {fa(r.followup)}، حل{" "}
                 {fa(r.resolution)} ساعت {r.calendar ? "کاری" : "پیوسته"}
-                <button onClick={() => remove(r.category)}>حذف</button>
+                <Confirm
+                  title="حذف قانون"
+                  description={`قانون ارجاع «${r.category}» حذف شود؟`}
+                  action="حذف"
+                  onConfirm={() => remove(r.category)}
+                />
               </div>
             ))
           ) : (
-            <p>برای ارجاع خودکار تیکت‌های جدید، یک قانون تعریف کنید.</p>
+            <div className="blank">
+              <Workflow />
+              <h2>هنوز قانونی تعریف نشده است</h2>
+              <p>برای هر خدمت، کارشناس مسئول و مهلت پاسخ را مشخص کنید.</p>
+            </div>
           )}
         </>
       )}
