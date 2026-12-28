@@ -1,0 +1,9 @@
+node_modules
+dist
+.next
+.turbo
+.env*
+.codex
+test-results
+*.tsbuildinfo
+playwright-report
