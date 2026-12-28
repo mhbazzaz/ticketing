@@ -5,6 +5,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   ParseIntPipe,
 } from "@nestjs/common";
 import { Current, User } from "../core";
@@ -12,8 +13,8 @@ import { WorkspaceService } from "./workspace.service";
 @Controller()
 export class WorkspaceController {
   constructor(private service: WorkspaceService) {}
-  @Get("articles") articles() {
-    return this.service.articles();
+  @Get("articles") articles(@Query("category") category?: string) {
+    return this.service.articles(category);
   }
   @Post("articles") article(@Current() u: User, @Body() data: unknown) {
     return this.service.article(u, data);

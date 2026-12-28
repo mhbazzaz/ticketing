@@ -25,7 +25,10 @@ async function migrate() {
       ).rows[0].ddl;
       await db.query(sql);
       await db.query(`grant usage on schema public to desk_runtime;
- grant select,insert,update,delete on users,sessions,tickets,messages,articles,rules,services,holidays,flows,surveys,answers,intake,destinations,outbox to desk_runtime;
+ revoke all privileges on users,sessions,tickets,messages,articles,rules,services,holidays,flows,surveys,answers,intake,destinations,outbox from desk_runtime;
+ grant select,insert on users,sessions,tickets,messages,articles,rules,services,holidays,flows,surveys,answers,intake,destinations,outbox to desk_runtime;
+ grant update on users,sessions,tickets,articles,rules,services,surveys,intake,outbox to desk_runtime;
+ grant delete on sessions,articles,rules,holidays,flows to desk_runtime;
  grant usage on all sequences in schema public to desk_runtime`);
     });
   } finally {

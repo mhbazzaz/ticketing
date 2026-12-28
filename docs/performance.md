@@ -10,8 +10,17 @@ Run `node apps/api/test/plans.mjs` from the root after building the API with TES
 
 The dashboard groups all tickets by status and assignee in PostgreSQL. Counts do not depend on the inbox page. Only the current thread refreshes when its own change notification arrives. Other events refresh the bounded list and active count. Staff contacts load separately from the complete customer directory. The browser caches data with SWR. Redis was deferred because the measured inbox cost was dominated by returning unnecessary rows. Permissions, sessions and ticket state remain authoritative in PostgreSQL.
 
+## Message history and suggestions
+
+The web client requests `GET /api/tickets/:id?take=50`. Each response lists visible messages in chronological order. Pass the returned `before` value as an exclusive message ID to fetch the preceding page. A null value means the first visible message is on this page. The API accepts page sizes from 1 to 100. Omitting both parameters preserves the original full history. New replies refresh the latest page while an older page stays anchored to its cursor.
+
+On PostgreSQL 17.12, the sample in `plans.mjs` serialized 5,000 synthetic message rows to 2,994,243 bytes. The bounded query returned 51 rows including the lookahead in 30,550 bytes. This comparison measures selected SQL columns before API formatting. It excludes attachments and HTTP overhead.
+
+The ticket creation form requests the two latest articles using `GET /api/articles?category=...`. The knowledge base and staff reply picker still use the complete article list. Migration 004 indexes category and descending article ID, staff names excluding customer rows, and the delivery queue's availability and ID ordering.
+
 ## Concurrent writes
 
+- Ticket creation reads the customer and service in a single query. A shared row lock keeps the service field stable through message insertion while allowing other ticket creators to read the same service.
 - Ticket changes and replies use a row lock and commit their history atomically. PATCH clients should send the ticket version. The UI refreshes after a conflict. Older clients may omit version and retain last-writer behavior.
 - Approval decisions accept only a pending request. Survey insertion holds share locks while checking ticket status and survey availability. Duplicate submissions are constrained by the database.
 - SLA workers claim up to 250 rows at a time with SKIP LOCKED. One sweep processes up to 20 batches. Occupied rows remain eligible for a later sweep. Delivery workers use separate UUID leases to prevent a stale worker from finalizing a newer attempt. Provider acceptance followed by process failure can still cause duplicate delivery.

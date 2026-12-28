@@ -7,6 +7,7 @@ import { User, staff, permit, parse, Connection } from "../core";
 import {
   queue,
   cursor,
+  historyPage,
   create,
   patch,
   message,
@@ -54,9 +55,9 @@ export class Tickets {
     this.authorize(u);
     return this.repo.list(u);
   }
-  detail(u: User, key: number) {
+  detail(u: User, key: number, query: unknown) {
     this.authorize(u);
-    return this.repo.detail(u, key);
+    return this.repo.detail(u, key, parse(historyPage, query));
   }
   download(u: User, key: number, mid: number) {
     this.authorize(u);

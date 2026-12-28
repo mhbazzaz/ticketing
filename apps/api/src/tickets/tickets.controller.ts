@@ -29,8 +29,9 @@ export class TicketController {
   @Get(":id") async detail(
     @Current() u: User,
     @Param("id", ParseIntPipe) key: number,
+    @Query() query: unknown,
   ) {
-    return this.tickets.detail(u, key);
+    return this.tickets.detail(u, key, query);
   }
   @Get(":id/files/:mid") async download(
     @Current() u: User,

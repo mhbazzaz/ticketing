@@ -156,10 +156,30 @@ test("reply, resolution, feedback and reopen", async () => {
   await request("agent", key + "/messages", { body: "follow up" });
   assert.equal((await request("client", key)).ticket.next_due, null);
 });
+test("history pages remain stable across replies and skip private notes", async () => {
+  const all = (await request("client", key)).messages;
+  const latest = await request("client", key + "?take=2");
+  assert.deepEqual(latest.messages, all.slice(-2));
+  assert.equal(latest.before, all.at(-2).id);
+  await request("agent", key + "/messages", { body: "new reply" });
+  const older = await request(
+    "client",
+    key + "?take=2&before=" + latest.before,
+  );
+  assert.deepEqual(older.messages, all.slice(0, -2));
+  assert.equal(older.before, null);
+  await request("client", key + "?take=101", undefined, 400);
+  await request("client", key + "?before=-1", undefined, 400);
+});
 test("knowledge publishing and logout", async () => {
   const a = { title: prefix, category: "help", body: "steps" };
   await request("client", "articles", a, 403);
   const article = await request("agent", "articles", a);
+  const suggestions = await request("client", "articles?category=help");
+  assert.equal(suggestions[0].id, article.id);
+  assert.ok(
+    suggestions.length <= 2 && suggestions.every((x) => x.category === "help"),
+  );
   assert.ok(
     (await request("client", "articles")).find((x) => x.id === article.id),
   );
@@ -534,4 +554,32 @@ test("outbox workers skip locked jobs and stale completion cannot overwrite a ne
     c.release();
     d.release();
   }
+});
+
+import { TicketsRepository } from "../dist/tickets/tickets.repository.js";
+test("service field stays stable during ticket creation while other readers proceed", async () => {
+  const { ticket } = await request("admin", key);
+  const reader = await db.connect();
+  try {
+    await reader.query("begin");
+    const repo = new TicketsRepository(db);
+    await repo.customer(reader, ticket.owner, prefix);
+    await db.query("select from services where category=$1 for share nowait", [
+      prefix,
+    ]);
+    await assert.rejects(
+      db.query(
+        "select from services where category=$1 for no key update nowait",
+        [prefix],
+      ),
+      { code: "55P03" },
+    );
+  } finally {
+    await reader.query("rollback");
+    reader.release();
+  }
+  await db.query(
+    "select from services where category=$1 for no key update nowait",
+    [prefix],
+  );
 });

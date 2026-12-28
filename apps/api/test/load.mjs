@@ -98,7 +98,17 @@ try {
   await benchmark("concurrent replies", 100, 10, (i) =>
     request("tickets/" + keys[0] + "/messages", { body: "message " + i }),
   );
-  assert.equal((await request("tickets/" + keys[0])).messages.length, 101);
+  const path = "tickets/" + keys[0];
+  const full = await request(path);
+  assert.equal(full.messages.length, 101);
+  const latest = await request(path + "?take=50");
+  const previous = await request(path + "?take=50&before=" + latest.before);
+  const first = await request(path + "?take=50&before=" + previous.before);
+  assert.equal(first.before, null);
+  assert.deepEqual(
+    [...first.messages, ...previous.messages, ...latest.messages],
+    full.messages,
+  );
 } finally {
   server.kill();
 }

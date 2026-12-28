@@ -1,3 +1,13 @@
+x-app: &app
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   db:
     image: postgres:17-alpine
@@ -8,7 +18,7 @@ services:
       POSTGRES_DB: desk
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?use a random URL-safe password}
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "desk"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "desk"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -17,7 +27,9 @@ services:
     restart: unless-stopped
     ports: ["127.0.0.1:8025:8025"]
   migrate:
+    <<: *app
     build: {context: ., target: api}
+    restart: "no"
     command: ["node", "apps/api/dist/migrate.js"]
     depends_on:
       db: {condition: service_healthy}
@@ -25,8 +37,10 @@ services:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/desk
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set a random 48 character hex value}
   api:
+    <<: *app
     build: {context: ., target: api}
     restart: unless-stopped
+    stop_grace_period: 45s
     depends_on:
       mail: {condition: service_started}
       migrate: {condition: service_completed_successfully}
@@ -45,12 +59,15 @@ services:
       INBOUND_EMAIL_TOKEN: ${INBOUND_EMAIL_TOKEN:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1))"]
-      interval: 15s
+      start_period: 15s
+      interval: 5s
       timeout: 4s
       retries: 5
   web:
+    <<: *app
     build: {context: ., target: web}
     restart: unless-stopped
+    stop_grace_period: 45s
     depends_on:
       api: {condition: service_healthy}
     healthcheck:

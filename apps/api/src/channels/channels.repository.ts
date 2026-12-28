@@ -68,7 +68,7 @@ where id=(select id from outbox where sent is null and not failed and available<
   async finish(j: Job, success: boolean) {
     await this.db.query(
       `update outbox set lease=null,sent=case when $2 then now() end,failed=not $2 and attempts>=6,
-available=now()+make_interval(secs=>least(3600,power(3,attempts)::int)),payload=case when $2 or (attempts>=6 and payload?'recovery') then '{}'::jsonb else payload end where id=$1 and lease=$3::uuid and sent is null`,
+available=now()+make_interval(secs=>least(3600,power(3,least(attempts,8))::int)),payload=case when $2 or (attempts>=6 and payload?'recovery') then '{}'::jsonb else payload end where id=$1 and lease=$3::uuid and sent is null`,
       [j.id, success, j.lease],
     );
   }

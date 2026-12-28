@@ -40,7 +40,7 @@ select category,$2,$3,$4,$5,$6 from services where category=$1 and
     return this.db.transaction(async (db) => {
       const result = await one<{ id: number }>(
         db,
-        "update tickets set updated=now(),approval=$2,status=case when $3 then 'working' else 'closed' end,resolved_at=case when not $3 then now() end where id=$1 and approval='pending' returning id",
+        "update tickets set updated=clock_timestamp(),approval=$2,status=case when $3 then 'working' else 'closed' end,resolved_at=case when not $3 then now() end where id=$1 and approval='pending' returning id",
         [id, approve ? "approved" : "rejected", approve],
       );
       await db.query(

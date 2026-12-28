@@ -20,7 +20,20 @@ select 'Example '||n,$1,case when n%50=0 then $1::int end,'سایر','normal',no
     [uid],
   );
   await db.query("analyze tickets");
+  const ticket = (
+    await db.query("select max(id) id from tickets where owner=$1", [uid])
+  ).rows[0].id;
+  await db.query(
+    `insert into messages(ticket,author,body)
+    select $1,$2,repeat('message ',64) from generate_series(1,5000)`,
+    [ticket, uid],
+  );
+  await db.query("analyze messages");
+  const history =
+    "select id,author,body,created,filename from messages where ticket=$1 order by id desc";
   for (const [caseName, query] of Object.entries({
+    history,
+    historyPage: history + " limit 51",
     queue:
       "select t.*,u.name customer from tickets t join users u on u.id=t.owner where owner=$1 order by updated desc,t.id desc",
     page: "select t.*,u.name customer from tickets t join users u on u.id=t.owner where owner=$1 order by updated desc,t.id desc limit 51",
@@ -29,11 +42,12 @@ select 'Example '||n,$1,case when n%50=0 then $1::int end,'سایر','normal',no
     report:
       "select status,count(*) from tickets where owner=$1 group by status",
   })) {
+    const args = [caseName.startsWith("history") ? ticket : uid];
     const plan = (
-      await db.query("explain(analyze,buffers,format json) " + query, [uid])
+      await db.query("explain(analyze,buffers,format json) " + query, args)
     ).rows[0]["QUERY PLAN"][0];
     const start = performance.now();
-    const result = await db.query(query, [uid]);
+    const result = await db.query(query, args);
     const elapsed = performance.now() - start;
     console.log(
       JSON.stringify({

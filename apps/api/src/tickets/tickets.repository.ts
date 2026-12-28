@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Database, Connection, one, User } from "../core";
 import type { Ticket } from "@desk/contracts";
-import { Queue, Message, Create } from "./tickets.dto";
+import { Queue, HistoryPage, Message, Create } from "./tickets.dto";
 const select =
   "select t.*,u.name customer from tickets t join users u on u.id=t.owner";
 @Injectable()
@@ -97,15 +97,30 @@ export class TicketsRepository {
   transaction<T>(fn: (db: Connection) => Promise<T>) {
     return this.db.transaction(fn);
   }
-  async detail(u: User, key: number) {
-    return one<{ ticket: Ticket; messages: unknown[] }>(
+  async detail(u: User, key: number, page: HistoryPage) {
+    const take = page.take ?? (page.before ? 50 : undefined);
+    const result = await one<{ ticket: Ticket; messages: { id: number }[] }>(
       this.db,
       `select to_jsonb(t)||jsonb_build_object('customer',u.name) ticket,
-coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'name',a.name,'author',m.author,'body',m.body,'created',m.created,'internal',m.internal,'filename',m.filename) order by m.id)
-from messages m join users a on a.id=m.author where m.ticket=t.id and (not internal or $2::int is null)),'[]'::jsonb) messages
+coalesce((select jsonb_agg(to_jsonb(m) order by m.id) from (
+  select msg.id,a.name,msg.author,msg.body,msg.created,msg.internal,msg.filename
+  from messages msg join users a on a.id=msg.author
+  where msg.ticket=t.id and (not msg.internal or $2::int is null)
+    and ($3::int is null or msg.id<$3)
+  order by msg.id desc limit $4
+) m),'[]'::jsonb) messages
 from tickets t join users u on u.id=t.owner where t.id=$1 and ($2::int is null or t.owner=$2)`,
-      [key, u.role === "customer" ? u.id : null],
+      [
+        key,
+        u.role === "customer" ? u.id : null,
+        page.before,
+        take ? take + 1 : null,
+      ],
     );
+    if (!take) return result;
+    const more = result.messages.length > take;
+    if (more) result.messages.shift();
+    return { ...result, before: more ? result.messages[0].id : null };
   }
   async download(u: User, key: number, mid: number) {
     const file = await one<{ attachment: Buffer; filename: string }>(
@@ -125,16 +140,11 @@ from tickets t join users u on u.id=t.owner where t.id=$1 and ($2::int is null o
   }
 
   async customer(db: Connection, owner: number, category: string) {
-    await one(db, "select id from users where id=$1 and role='customer'", [
-      owner,
-    ]);
-    const service = await one<{ field: string }>(
+    return one<{ field: string }>(
       db,
-      "select field from services where category=$1",
-      [category],
+      "select field from services where category=$1 and exists(select from users where id=$2 and role='customer') for share of services",
+      [category, owner],
     );
-
-    return service;
   }
   async insert(
     db: Connection,

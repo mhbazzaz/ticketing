@@ -75,8 +75,9 @@ export function Create({
 }: Props & { message: string; close: () => void; open: (id: number) => void }) {
   const [category, setCategory] = useState(categories[0] || "");
   const current = services.find((s) => s.category === category);
-  const { data: articles = [] } = useSWR<Article[]>("articles", (k: string) =>
-    api<Article[]>(k),
+  const { data: articles = [] } = useSWR<Article[]>(
+    category ? "articles?category=" + encodeURIComponent(category) : null,
+    (k: string) => api<Article[]>(k),
   );
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -165,15 +166,12 @@ export function Create({
             <input name="answer" required minLength={2} maxLength={180} />
           </label>
         )}
-        {articles
-          .filter((a) => a.category === category)
-          .slice(0, 2)
-          .map((a) => (
-            <details key={a.id}>
-              <summary>راهنما · {a.title}</summary>
-              <p>{a.body}</p>
-            </details>
-          ))}
+        {articles.map((a) => (
+          <details key={a.id}>
+            <summary>راهنما · {a.title}</summary>
+            <p>{a.body}</p>
+          </details>
+        ))}
         <label>
           شرح درخواست
           <textarea name="body" required rows={5} maxLength={12000} />
@@ -191,6 +189,8 @@ export function Create({
     </dialog>
   );
 }
+export const threadPath = (id: number) => "tickets/" + id + "?take=50";
+type ThreadPage = { ticket: Ticket; messages: Entry[]; before: number | null };
 export function Thread({
   categories,
   id,
@@ -201,11 +201,18 @@ export function Thread({
   back,
 }: Props & { id: number; back: () => void }) {
   const path = "tickets/" + id;
-  const { data, mutate, error } = useSWR<{ ticket: Ticket; messages: Entry[] }>(
-    path,
+  const { data, mutate, error } = useSWR<ThreadPage>(
+    threadPath(id),
     (k) => api(k),
     { refreshInterval: 45000 },
   );
+  const [history, setHistory] = useState<number[]>([]);
+  const cursor = history.at(-1);
+  const older = useSWR<ThreadPage>(
+    cursor ? threadPath(id) + "&before=" + cursor : null,
+    (k: string) => api<ThreadPage>(k),
+  );
+  const visible = cursor ? older.data : data;
   const [note, setNote] = useState(false),
     [text, setText] = useState(""),
     [version, setVersion] = useState(0);
@@ -217,9 +224,9 @@ export function Thread({
   useEffect(() => {
     const el = area.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [data?.messages.length]);
+  }, [visible?.messages.at(-1)?.id, cursor]);
   if (!data) return <p>{error ? "خطا در دریافت تیکت" : "در حال دریافت…"}</p>;
-  const { ticket: t, messages } = data;
+  const { ticket: t } = data;
   const agent = me.role !== "customer";
   function change(delta: object) {
     run(async () => {
@@ -348,7 +355,15 @@ export function Thread({
             {t.resolve_due && " · مهلت حل " + date(t.resolve_due)}
           </small>
         )}
-        {messages.map((m) => (
+        {visible?.before && (
+          <button onClick={() => setHistory([...history, visible.before!])}>
+            پیام‌های قدیمی‌تر
+          </button>
+        )}
+        {!visible && (
+          <p>{older.error ? "خطا در دریافت پیام‌ها" : "در حال دریافت…"}</p>
+        )}
+        {visible?.messages.map((m) => (
           <article
             key={m.id}
             className={m.internal ? "note" : m.author === me.id ? "own" : ""}
@@ -365,6 +380,14 @@ export function Thread({
             )}
           </article>
         ))}
+        {cursor && (
+          <div className="line">
+            <button onClick={() => setHistory(history.slice(0, -1))}>
+              پیام‌های جدیدتر
+            </button>
+            <button onClick={() => setHistory([])}>آخرین پیام‌ها</button>
+          </div>
+        )}
         {!agent && done(t) && (
           <div className="line">
             رضایت از پاسخ
@@ -399,6 +422,7 @@ export function Thread({
               internal: note,
               file: await attachment(form),
             });
+            setHistory([]);
             setText("");
             setVersion((v) => v + 1);
             await Promise.all([mutate(), refresh()]);

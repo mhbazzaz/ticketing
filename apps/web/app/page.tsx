@@ -38,7 +38,7 @@ import {
   Options,
   categories as defaults,
 } from "./common";
-import { Create, Thread } from "./thread";
+import { Create, Thread, threadPath } from "./thread";
 import { Workspace } from "./workspace";
 const pages = [
   "صندوق تیکت‌ها",
@@ -189,7 +189,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
           void reload();
           void refreshCount();
           if (changed && current.current)
-            void revalidate("tickets/" + current.current);
+            void revalidate(threadPath(current.current));
           changed = false;
         }, 200);
     };
@@ -317,7 +317,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
               onClick={() => {
                 void refresh();
                 if (page === 3) void revalidate("reports/dashboard");
-                if (selected) void revalidate("tickets/" + selected.id);
+                if (selected) void revalidate(threadPath(selected.id));
               }}
             >
               <RefreshCw />

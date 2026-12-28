@@ -5,7 +5,14 @@ import { Database, one } from "../core";
 @Injectable()
 export class WorkspaceRepository {
   constructor(private db: Database) {}
-  async articles() {
+  async articles(category?: string) {
+    if (category)
+      return (
+        await this.db.query(
+          "select * from articles where category=$1 order by id desc limit 2",
+          [category],
+        )
+      ).rows;
     return (await this.db.query("select * from articles order by id desc"))
       .rows;
   }

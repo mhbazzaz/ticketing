@@ -128,3 +128,37 @@ test("manager builds a survey, checks delivery queue and exports reports", async
   await page.locator('a[download],a[href*="reports/csv"]').first().click();
   expect((await download).suggestedFilename()).toBe("report.csv");
 });
+
+test("customer browses older messages and returns to the latest page", async ({
+  page,
+}) => {
+  await login(page, "demo0@desk.test", process.env.DEMO_PASSWORD!);
+  const headers = { "x-desk": "1" };
+  const created = await page.request.post("/api/tickets", {
+    headers,
+    data: {
+      subject: "تاریخچه گفتگو",
+      category: "سایر",
+      priority: "normal",
+      body: "آغاز گفتگو",
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { id } = await created.json();
+  for (let i = 1; i <= 50; i++) {
+    const reply = await page.request.post(`/api/tickets/${id}/messages`, {
+      headers,
+      data: { body: "پیام شماره " + i },
+    });
+    expect(reply.ok()).toBeTruthy();
+  }
+  await page.reload();
+  await expect(page.locator(".thread h2")).toHaveText("تاریخچه گفتگو");
+  const rows = page.locator(".messages article");
+  await expect(rows).toHaveCount(50);
+  await page.getByText("پیام‌های قدیمی‌تر").click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("آغاز گفتگو");
+  await page.getByText("آخرین پیام‌ها").click();
+  await expect(rows.last()).toContainText("پیام شماره 50");
+});

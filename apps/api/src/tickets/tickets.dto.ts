@@ -28,8 +28,9 @@ export const create = message.omit({ internal: true }).extend({
 export const score = z.object({ score: id.max(5) });
 export type Message = z.infer<typeof message>;
 export type Create = z.infer<typeof create>;
+const pageSize = z.coerce.number().int().min(1).max(100);
 export const queue = z.object({
-  take: z.coerce.number().int().min(1).max(100).default(50),
+  take: pageSize.default(50),
   cursor: z.string().max(64).optional(),
   q: z.string().trim().max(180).default(""),
   status: fields.shape.status.optional(),
@@ -38,6 +39,11 @@ export const queue = z.object({
     .enum(["all", "mine", "unassigned", "overdue", "active", "finished"])
     .default("all"),
 });
+export const historyPage = z.object({
+  take: pageSize.optional(),
+  before: z.coerce.number().int().positive().max(2147483647).optional(),
+});
+export type HistoryPage = z.infer<typeof historyPage>;
 export const cursor = z.object({
   time: z.iso.datetime(),
   id: z.coerce.number().int().positive().max(2147483647),
