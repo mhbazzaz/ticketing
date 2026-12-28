@@ -1,0 +1,89 @@
+import { Injectable } from "@nestjs/common";
+import { Database, Connection, one } from "../core";
+import { Event, Job } from "./channels.dto";
+@Injectable()
+export class ChannelsRepository {
+  constructor(private db: Database) {}
+  async receive(
+    e: Event,
+    create: (db: Connection, id: number) => Promise<{ id: number }>,
+    follow: (db: Connection, owner: number, key: number) => Promise<void>,
+  ) {
+    return this.db.transaction(async (db) => {
+      const claimed = await db.query(
+        "insert into intake(channel,external_id) values($1,$2) on conflict do nothing",
+        [e.channel, e.id],
+      );
+      if (!claimed.rowCount)
+        return one<{ ticket: number }>(
+          db,
+          "select ticket from intake where channel=$1 and external_id=$2",
+          [e.channel, e.id],
+        );
+      const user = await one<{ id: number }>(
+        db,
+        "insert into users(email,name,password,role) values($1,$2,'!','customer') on conflict(email) do update set name=excluded.name returning id",
+        ["provider:" + e.channel + ":" + e.from, e.from],
+      );
+      const ref =
+        e.channel === "email"
+          ? e.subject.match(/\[#(\d{1,9})\]/)?.[1]
+          : undefined;
+      const existing = (
+        await db.query(
+          `select id from tickets join destinations on ticket=id
+where owner=$1 and channel=$2 and address=$3 and ((channel='email' and id=$4) or
+(channel in ('sms','whatsapp') and status not in ('resolved','closed'))) order by updated desc limit 1 for update of tickets`,
+          [user.id, e.channel, e.from, ref],
+        )
+      ).rows[0];
+      const { id } = existing || (await create(db, user.id));
+      if (existing) await follow(db, user.id, id);
+      else
+        await db.query(
+          "insert into destinations(ticket,address) values($1,$2)",
+          [id, e.from],
+        );
+      await db.query(
+        "update intake set ticket=$3 where channel=$1 and external_id=$2",
+        [e.channel, e.id, id],
+      );
+      return { ticket: id };
+    });
+  }
+  async callback(id: number) {
+    return one<{ id: string }>(
+      this.db,
+      "insert into outbox(kind,payload) select 'voice',jsonb_build_object('to',address,'ticket',ticket) from destinations join tickets on tickets.id=ticket where ticket=$1 and channel='phone' returning id",
+      [id],
+    );
+  }
+  async claim(): Promise<Job | undefined> {
+    return (
+      await this.db
+        .query(`update outbox set attempts=attempts+1,available=now()+interval '2 minutes'
+where id=(select id from outbox where sent is null and not failed and available<=now() order by available,id for update skip locked limit 1) returning *`)
+    ).rows[0];
+  }
+  async finish(j: Job, success: boolean) {
+    await this.db.query(
+      `update outbox set sent=case when $2 then now() end,failed=not $2 and attempts>=6,
+available=now()+make_interval(secs=>least(3600,power(3,attempts)::int)),payload=case when $2 or (attempts>=6 and payload?'recovery') then '{}'::jsonb else payload end where id=$1 and attempts=$3`,
+      [j.id, success, j.attempts],
+    );
+  }
+  async jobs() {
+    return (
+      await this.db.query(
+        "select id,kind,attempts,available,failed,sent,payload->>'ticket' ticket from outbox order by id desc limit 100",
+      )
+    ).rows;
+  }
+  retry(id: number) {
+    return one<{ id: string }>(
+      this.db,
+      "update outbox set attempts=0,failed=false,available=now() where id=$1 and failed and payload!='{}' returning id",
+      [id],
+    );
+  }
+}

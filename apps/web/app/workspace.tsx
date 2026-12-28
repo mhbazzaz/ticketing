@@ -1,3 +1,4 @@
+import { Report } from "./operations";
 import useSWR, { useSWRConfig } from "swr";
 import { useState } from "react";
 import type { Article, Rule, Ticket } from "@desk/contracts";
@@ -85,6 +86,7 @@ export function Workspace({
               </div>
             ))}
           </div>
+          <Report />
           <h2>وضعیت تیکت‌ها</h2>
           {Object.entries(status).map(([k, v]) => {
             const n = tickets.filter((t) => t.status === k).length;
@@ -113,7 +115,10 @@ export function Workspace({
         </>
       ) : (
         <>
-          {(admin || (page === 1 && me.role === "agent")) && (
+          {(admin ||
+            (page === 1 &&
+              me.role === "agent" &&
+              me.permissions?.includes("publish"))) && (
             <details>
               <summary>
                 {page === 1
@@ -136,6 +141,7 @@ export function Workspace({
                       page === 4
                         ? {
                             ...data,
+                            calendar: !!data.calendar,
                             agent: Number(data.agent),
                             hours: Number(data.hours),
                             followup: Number(data.followup),
@@ -199,6 +205,10 @@ export function Workspace({
                             </option>
                           ))}
                       </select>
+                    </label>
+                    <label className="check">
+                      <input type="checkbox" name="calendar" />
+                      فقط ساعت کاری (شنبه تا چهارشنبه، ۹ تا ۱۷ تهران)
                     </label>
                     <label>
                       مهلت اولین پاسخ به ساعت
@@ -284,7 +294,7 @@ export function Workspace({
               <div className="row" key={r.category}>
                 {r.category} · {people.find((p) => p.id === r.agent)?.name} ·
                 پاسخ اول {fa(r.hours)}، بعدی {fa(r.followup)}، حل{" "}
-                {fa(r.resolution)} ساعت
+                {fa(r.resolution)} ساعت {r.calendar ? "کاری" : "پیوسته"}
                 <button onClick={() => remove(r.category)}>حذف</button>
               </div>
             ))

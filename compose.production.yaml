@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    volumes: [data:/var/lib/postgresql/data]
+    environment:
+      POSTGRES_DB: desk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?use a random URL-safe password}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "desk"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    build: {context: ., target: api}
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/desk
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
+      PUBLIC_URL: ${PUBLIC_URL:?HTTPS origin without a trailing slash}
+      COOKIE_SECURE: "true"
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+      OUTBOX_ENABLED: ${OUTBOX_ENABLED:-false}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      INBOUND_EMAIL_TOKEN: ${INBOUND_EMAIL_TOKEN:-}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_NUMBER: ${TWILIO_NUMBER:-}
+      TWILIO_WHATSAPP: ${TWILIO_WHATSAPP:-}
+      DESK_PHONE: ${DESK_PHONE:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 4s
+      retries: 5
+  web:
+    build: {context: ., target: web}
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+    ports: ["127.0.0.1:3000:3000"]
+volumes:
+  data:

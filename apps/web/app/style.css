@@ -612,3 +612,94 @@ progress {
     gap: 12px;
   }
 }
+nav {
+  overflow-y: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+nav button {
+  padding-block: 9px;
+}
+aside {
+  gap: 16px;
+}
+.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.table {
+  overflow: auto;
+  flex: none;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  white-space: nowrap;
+}
+td,
+th {
+  padding: 10px;
+  border-bottom: 1px solid var(--edge);
+  text-align: right;
+}
+th {
+  background: var(--soft);
+}
+.report {
+  flex-wrap: wrap;
+  align-items: end;
+}
+.report label {
+  min-width: 132px;
+}
+.workspace form,
+.workspace .row,
+.messages details {
+  overflow-wrap: anywhere;
+}
+.workspace form > .row {
+  flex-wrap: wrap;
+}
+.login {
+  overflow: auto;
+  padding: 16px;
+}
+.login form {
+  gap: 12px;
+}
+.messages details {
+  margin: 16px 0;
+}
+.messages details form {
+  margin-top: 12px;
+}
+@media (max-height: 730px) {
+  nav button {
+    padding-block: 6px;
+  }
+  aside {
+    gap: 12px;
+  }
+}
+.chat article {
+  width: fit-content;
+  max-width: 92%;
+  min-width: min(245px, 100%);
+  padding: 10px 14px;
+}
+.chat article.own {
+  margin-inline-start: auto;
+  margin-inline-end: 0;
+}
+.chat article p {
+  margin-top: 4px;
+}
+.chat article .avatar {
+  height: 24px;
+  width: 24px;
+}
+.chat .compose textarea {
+  min-height: 52px;
+}

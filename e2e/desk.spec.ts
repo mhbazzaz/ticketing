@@ -62,10 +62,10 @@ test("two accounts exchange replies, private notes and feedback", async ({
   const subject = "بررسی اشتراک " + Date.now();
   await client.getByText("تیکت جدید").click();
   await client.locator("[name=subject]").fill(subject);
+  await client.locator("[name=channel]").selectOption("chat");
   await client.locator("[name=body]").fill("صورتحساب جدید");
   await client.getByText("ثبت تیکت").click();
   await expect(client.locator(".thread h2")).toHaveText(subject);
-  await agent.getByLabel("تازه‌سازی").click();
   await agent.locator(".item").filter({ hasText: subject }).click();
   await agent.getByText("یادداشت داخلی", { exact: true }).click();
   await agent.locator("textarea").fill("محرمانه");
@@ -77,7 +77,6 @@ test("two accounts exchange replies, private notes and feedback", async ({
   await expect(agent.locator(".messages")).toContainText("صورتحساب صادر شد");
   await agent.getByLabel("وضعیت", { exact: true }).selectOption("resolved");
   await expect(agent.locator(".thread .badge")).toHaveText("حل‌شده");
-  await client.reload();
   await expect(client.locator(".messages")).toContainText("صورتحساب صادر شد");
   await expect(client.locator(".messages")).not.toContainText("محرمانه");
   await client.getByLabel("5", { exact: true }).click();
@@ -99,4 +98,33 @@ test("registration and tablet layout", async ({ page }) => {
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBe(900);
+});
+test("manager builds a survey, checks delivery queue and exports reports", async ({
+  page,
+}) => {
+  await login(
+    page,
+    process.env.ADMIN_EMAIL || "admin@desk.test",
+    process.env.ADMIN_PASSWORD!,
+  );
+  await page.getByRole("button", { name: "نظرسنجی‌ها" }).click();
+  await page.locator("[name=title]").fill("کیفیت پاسخ");
+  await page.locator("[name=q0]").fill("چقدر راضی بودید؟");
+  await page.getByText("افزودن پرسش").click();
+  await page.locator("[name=q1]").fill("چه چیزی بهتر شود؟");
+  await page.getByText("انتشار", { exact: true }).click();
+  await expect(page.locator("summary")).toContainText("کیفیت پاسخ");
+  await page.getByRole("button", { name: "گردش کار" }).click();
+  await page.locator("[name=approval]").check();
+  await page.getByText("افزودن قانون").click();
+  await expect(page.getByText(/نیازمند تأیید/)).toBeVisible();
+  await page.getByRole("button", { name: "صف ارسال" }).click();
+  await expect(page.getByText("صد ارسال اخیر")).toBeVisible();
+  await page.getByRole("button", { name: "گزارش‌ها" }).click();
+  await page.locator("[name=group]").selectOption("channel");
+  await page.getByText("اجرا", { exact: true }).click();
+  await expect(page.locator("table")).toContainText("پرتال");
+  const download = page.waitForEvent("download");
+  await page.locator('a[download],a[href*="reports/csv"]').first().click();
+  expect((await download).suggestedFilename()).toBe("report.csv");
 });

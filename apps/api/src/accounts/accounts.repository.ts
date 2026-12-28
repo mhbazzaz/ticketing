@@ -1,0 +1,124 @@
+import { Injectable } from "@nestjs/common";
+import { Database, one, User } from "../core";
+type Account = User & {
+  password: string;
+  mfa: string | null;
+  pending: string | null;
+};
+@Injectable()
+export class AccountsRepository {
+  constructor(private db: Database) {}
+  async health() {
+    await this.db.query("select 1");
+    return { ok: true };
+  }
+  async byEmail(email: string): Promise<Account | undefined> {
+    return (await this.db.query("select * from users where email=$1", [email]))
+      .rows[0];
+  }
+  async user(id: number) {
+    return one<Account>(this.db, "select * from users where id=$1", [id]);
+  }
+  async current(token: string) {
+    return (
+      await this.db.query(
+        "select id,name,email,role,permissions,mfa is not null mfa_enabled from users join sessions on users.id=uid where token=$1 and expires>now()",
+        [token],
+      )
+    ).rows[0];
+  }
+  async create(name: string, email: string, hash: string, role: string) {
+    return (
+      await this.db.query(
+        "insert into users(name,email,password,role) values($1,$2,$3,$4) on conflict do nothing returning id",
+        [name, email, hash, role],
+      )
+    ).rows[0];
+  }
+  async people() {
+    return (
+      await this.db.query(
+        "select id,name,email,role,permissions from users order by name",
+      )
+    ).rows;
+  }
+  access(id: number, permissions: string[]) {
+    return one<{ id: number }>(
+      this.db,
+      "update users set permissions=$2 where id=$1 and role='agent' returning id",
+      [id, permissions],
+    );
+  }
+  async start(
+    id: number,
+    token: string,
+    hash: string,
+    mfa: string | null,
+    step: number | null,
+  ) {
+    return this.db.transaction(async (db) => {
+      await db.query("delete from sessions where expires<=now()");
+      const ok = await db.query(
+        "update users set last_step=$4 where id=$1 and password=$2 and mfa is not distinct from $3 and ($4::bigint is null or last_step is null or last_step<$4)",
+        [id, hash, mfa, step],
+      );
+      if (!ok.rowCount) return false;
+      await db.query("insert into sessions(token,uid) values($1,$2)", [
+        token,
+        id,
+      ]);
+      return true;
+    });
+  }
+  async end(token: string) {
+    await this.db.query("delete from sessions where token=$1", [token]);
+  }
+  async enroll(id: number, key: string) {
+    await this.db.query(
+      "update users set pending=$2 where id=$1 and mfa is null",
+      [id, key],
+    );
+  }
+  async configure(id: number, key: string, enabled: boolean, step: number) {
+    return this.db.transaction(async (db) => {
+      const ok = await db.query(
+        enabled
+          ? "update users set mfa=pending,pending=null,last_step=$3 where id=$1 and pending=$2 and mfa is null"
+          : "update users set mfa=null,last_step=null where id=$1 and mfa=$2 and last_step<$3",
+        [id, key, step],
+      );
+      if (ok.rowCount)
+        await db.query("delete from sessions where uid=$1", [id]);
+      return ok.rowCount;
+    });
+  }
+  async recovery(email: string, digest: string, link: string) {
+    await this.db.transaction(async (db) => {
+      const r = await db.query(
+        "update users set recovery=$1,recovery_until=now()+interval '15 minutes' where email=$2 returning id",
+        [digest, email],
+      );
+      if (r.rowCount)
+        await db.query("insert into outbox(kind,payload) values('email',$1)", [
+          {
+            to: email,
+            subject: "بازیابی رمز عبور رسا",
+            text: link,
+            recovery: true,
+          },
+        ]);
+    });
+  }
+  async replace(token: string, hash: string) {
+    return this.db.transaction(async (db) => {
+      const user = (
+        await db.query(
+          "update users set password=$2,recovery=null,recovery_until=null,pending=null where recovery=$1 and recovery_until>now() returning id",
+          [token, hash],
+        )
+      ).rows[0];
+      if (user) await db.query("delete from sessions where uid=$1", [user.id]);
+      return !!user;
+    });
+  }
+}

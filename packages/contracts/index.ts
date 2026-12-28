@@ -3,6 +3,8 @@ export type User = {
   name: string;
   role: "admin" | "agent" | "customer";
   email: string;
+  permissions?: string[];
+  mfa_enabled?: boolean;
 };
 export type Ticket = {
   id: number;
@@ -23,6 +25,8 @@ export type Ticket = {
   resolve_due: string | null;
   resolved_at: string | null;
   missed_replies: number;
+  approval: string;
+  escalated: string | null;
 };
 export type Entry = {
   id: number;
@@ -45,5 +49,6 @@ export type Rule = {
   hours: number;
   followup: number;
   resolution: number;
+  calendar: boolean;
 };
 export type Service = { category: string; description: string; field: string };

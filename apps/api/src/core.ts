@@ -47,7 +47,20 @@ export class Database extends Pool {
     super({ connectionString: process.env.DATABASE_URL });
   }
   async migrate() {
-    await this.query(readFileSync(join(__dirname, "../schema.sql"), "utf8"));
+    await this.transaction(async (db) => {
+      await db.query("select pg_advisory_xact_lock(716812)");
+      await db.query(
+        "create table if not exists migrations(version text primary key,applied timestamptz default now())",
+      );
+      for (const file of ["schema.sql", "migrations/002.sql"]) {
+        const applied = await db.query(
+          "insert into migrations(version) values($1) on conflict do nothing returning version",
+          [file],
+        );
+        if (applied.rowCount)
+          await db.query(readFileSync(join(__dirname, "..", file), "utf8"));
+      }
+    });
   }
   async transaction<T>(fn: (db: PoolClient) => Promise<T>) {
     const db = await this.connect();
@@ -70,3 +83,11 @@ export class Database extends Pool {
 @Global()
 @Module({ providers: [Database], exports: [Database] })
 export class CoreModule {}
+
+export function permit(u: User, right: string) {
+  if (
+    u.role !== "admin" &&
+    (u.role !== "agent" || !u.permissions?.includes(right))
+  )
+    throw new ForbiddenException();
+}

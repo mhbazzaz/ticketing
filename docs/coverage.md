@@ -1,20 +1,33 @@
-# Product comparison
+# Scope and verification
 
-The reference is the public [DanaDesk overview](https://danapardaz.com/danadesk/) and its ticket management feature descriptions. No access to an authenticated DanaDesk tenant was used. This is an independent implementation. Private workflows and exact parity have not been verified.
-
-| Area | Working here | Remaining scope |
-| --- | --- | --- |
-| Ticketing | Customer and staff intake, filters, priorities, assignment, status, internal history, public replies and protected attachments up to 2 MiB per message | Bulk operations, advanced team permissions and escalations |
-| Customer portal | Registration, login, service selection, service-specific required text field, article suggestions, follow-up, reopening and a 1–5 rating | Branded portals, account recovery and survey designer |
-| Knowledge | Search, publish, replace by title, delete and insert as a prepared reply | Rich editing, article revisions and semantic recommendations |
-| Workflow | Routing by service with initial, follow-up and resolution targets, overdue queue | Business calendars, general workflow designer and approvals |
-| Channels | Web conversations refreshed by polling, manually recorded phone and email requests | External chat widget, inbound email processing, WhatsApp, SMS and VoIP connectors |
-| Reporting | Current queue, status distribution, agent workload, SLA delays and satisfaction | Historical report builder, scheduled exports and custom dashboards |
-
-## Interface decisions
-
-Agents keep the current thread alongside the queue. Customers on small screens see a single task and an explicit return action. Internal notes use a lock, a separate composer mode and a different background. The API independently filters notes and their attachments. The visual review used the design direction from [taste-skill](https://github.com/Leonxlnx/taste-skill) and the spacing, typography and detail checks from [unslop](https://github.com/heydamir/unslop).
+This project implements workflows described on the public [DanaDesk overview](https://danapardaz.com/danadesk/). No authenticated DanaDesk installation was available for a parity audit. The RTL interface is independently designed.
 
 ## Test record
 
-Local production builds passed for both applications. Six API integration cases ran against a temporary PostgreSQL 19 instance. Four Playwright cases ran in Chromium across desktop, tablet and phone viewport sizes. The Compose example targets PostgreSQL 17 and was not run in Docker. No external channel, load, accessibility certification or production deployment test was performed.
+Local builds passed for NestJS and Next.js. The suite ran on disposable PostgreSQL 17 and 19 installations, using Node.js 24 and headless Chromium. All 14 API/integration cases and 5 browser cases passed on each database version.
+
+- Account and access tests cover login, logout, session revocation, agent rights, single-use reset links and TOTP replay rejection.
+- Ticket tests cover tenant-local ownership, private attachments, deadlines, approval gates, business hours, holidays, escalation, rating, survey validation and reopening.
+- Channel tests use synthetic, signed webhook bodies and a local SMTP listener. They cover event deduplication, mail reply threading, note exclusion, callback queuing and a failed SMTP attempt followed by successful retry.
+- Browser scenarios cover desktop assignment, mobile intake, live cross-account chat without manual refresh, tablet registration, survey creation, automation setup, delivery history and report download.
+
+## Local load sample
+
+Run npm run load -w api with TEST_DATABASE_URL pointing at a disposable database ending in _test. The script makes a new synthetic user, checks response integrity, and fails on request errors or a p95 above LOAD_P95_MS (default 3000). This PostgreSQL 17 run used a single local API process. Latencies in milliseconds include HTTP and JSON processing.
+
+| Workload | Requests | Parallel | Requests/s | p50 | p95 | p99 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Create ticket | 120 | 12 | 353 | 28 | 84 | 92 |
+| Read 120-ticket queue | 250 | 12 | 318 | 35 | 60 | 67 |
+| Read thread | 400 | 20 | 1080 | 17 | 30 | 38 |
+| Reply to a shared ticket | 100 | 10 | 410 | 18 | 51 | 67 |
+
+All 870 measured requests succeeded and the shared thread retained all 100 replies. This sample excludes setup, authentication, and final verification. It does not establish production capacity. The queue still loads all visible records. Before large-scale rollout, test longer sustained traffic, many simultaneous live clients, large attachments, slow providers and database failover with representative data.
+
+## Boundaries
+
+- The chat is authenticated and ticket-based. There is no anonymous third-party widget.
+- Workflows handle service, priority and channel matching, one approval stage and a single escalation. The work week is fixed and holidays are configurable.
+- Agent permissions apply within one organization. There are no separate customer organizations or nested teams.
+- Reports group tickets by creation date and current state. A historical event warehouse and scheduled report email are outside this version.
+- Local tests did not send paid messages, place calls, connect a real mailbox or deploy to a server. See [provider setup](deployment.md) for the required relay, accounts and operating constraints.

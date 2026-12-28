@@ -1,0 +1,13 @@
+import { LiveController } from "./live.controller";
+import { LiveService } from "./live.service";
+import { Module } from "@nestjs/common";
+import { TicketController } from "./tickets.controller";
+import { Tickets } from "./tickets.service";
+import { TicketsRepository } from "./tickets.repository";
+@Module({
+  imports: [],
+  controllers: [TicketController, LiveController],
+  providers: [TicketsRepository, Tickets, LiveService],
+  exports: [Tickets],
+})
+export class TicketsModule {}

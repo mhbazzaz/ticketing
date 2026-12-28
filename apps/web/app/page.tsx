@@ -1,7 +1,14 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import useSWR from "swr";
+import { Security } from "./security";
+import { Surveys } from "./surveys";
+import { Automation, Deliveries } from "./operations";
+import useSWR, { useSWRConfig } from "swr";
 import {
+  ShieldCheck,
+  ClipboardList,
+  GitBranch,
+  Send,
   Inbox,
   BookOpen,
   Users,
@@ -42,8 +49,23 @@ const pages = [
   "گزارش‌ها",
   "ارجاع خودکار",
   "خدمات",
+  "گردش کار",
+  "نظرسنجی‌ها",
+  "صف ارسال",
+  "امنیت و دسترسی",
 ];
-const icons = [Inbox, BookOpen, Users, ChartNoAxesCombined, Workflow, Library];
+const icons = [
+  Inbox,
+  BookOpen,
+  Users,
+  ChartNoAxesCombined,
+  Workflow,
+  Library,
+  GitBranch,
+  ClipboardList,
+  Send,
+  ShieldCheck,
+];
 export default function Home() {
   const {
     data: me,
@@ -94,18 +116,23 @@ export default function Home() {
 }
 function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
   const agent = me.role !== "customer";
+  const canRead = me.role !== "agent" || !!me.permissions?.includes("tickets");
   const {
     data: tickets = [],
     mutate: refresh,
     error,
-  } = useSWR<Ticket[]>("tickets", (k: string) => api<Ticket[]>(k), {
-    refreshInterval: 7000,
-  });
+  } = useSWR<Ticket[]>(
+    canRead ? "tickets" : null,
+    (k: string) => api<Ticket[]>(k),
+    {
+      refreshInterval: 60000,
+    },
+  );
   const { data: people = [] } = useSWR<User[]>(
     agent ? "people" : null,
     (k: string) => api<User[]>(k),
   );
-  const [page, go] = useState(0),
+  const [page, go] = useState(canRead ? 0 : 1),
     [query, search] = useState(""),
     [filter, choose] = useState(0),
     [key, pick] = useState(0),
@@ -130,12 +157,30 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
           ? [true, t.agent === me.id, !t.agent, overdue(t)][filter]
           : done(t) === (filter === 2))),
   );
+  const { mutate: revalidate } = useSWRConfig();
   const [pin, setPin] = useState(0);
   const selected = rows.find((t) => t.id === (key || pin)) || rows[0];
   useEffect(() => {
     if (selected) setPin(selected.id);
   }, [selected?.id]);
 
+  useEffect(() => {
+    if (!canRead) return;
+    const stream = new EventSource("/api/live");
+    let wake: ReturnType<typeof setTimeout> | undefined;
+    stream.onmessage = (e) => {
+      if (e.data === "refresh" && !wake)
+        wake = setTimeout(() => {
+          wake = undefined;
+          void refresh();
+          if (selected?.id) void revalidate("tickets/" + selected.id);
+        }, 120);
+    };
+    return () => {
+      stream.close();
+      clearTimeout(wake);
+    };
+  }, [selected?.id, revalidate, refresh, canRead]);
   const { data: services = [] } = useSWR<Service[]>("services", (k: string) =>
     api<Service[]>(k),
   );
@@ -165,6 +210,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
         <Logo />
         <button
           className="primary"
+          disabled={!canRead}
           onClick={() => {
             toggle(false);
             show(true);
@@ -177,7 +223,14 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
           {pages.map((title, i) => {
             const Icon = icons[i];
             return (
-              (i < 2 || (agent && i < 4) || me.role === "admin") && (
+              (i === 1 ||
+                (i === 0 && canRead) ||
+                i === 9 ||
+                (agent &&
+                  (i === 2 ||
+                    (i === 3 && me.permissions?.includes("reports")) ||
+                    (i === 7 && me.permissions?.includes("surveys")))) ||
+                me.role === "admin") && (
                 <button
                   key={i}
                   className={page === i ? "current" : ""}
@@ -353,6 +406,14 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
               </div>
             )}
           </div>
+        ) : page === 9 ? (
+          <Security {...props} />
+        ) : page === 8 ? (
+          <Deliveries run={run} />
+        ) : page === 7 ? (
+          <Surveys run={run} />
+        ) : page === 6 ? (
+          <Automation {...props} />
         ) : (
           <Workspace key={page} {...props} tickets={tickets} page={page} />
         )}

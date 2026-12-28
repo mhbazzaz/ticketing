@@ -1,28 +1,41 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { Module } from "@nestjs/common";
-import { json, Request, Response, NextFunction } from "express";
+import { urlencoded, json, Request, Response, NextFunction } from "express";
 import cookieParser from "cookie-parser";
 import { seed } from "./seed";
 import { CoreModule, Database } from "./core";
-import { AccountsModule } from "./accounts";
-import { TicketModule, Tickets } from "./tickets";
-import { CatalogModule, RoutingModule, KnowledgeModule } from "./workspace";
+import { AccountsModule } from "./accounts/accounts.module";
+import { TicketsModule } from "./tickets/tickets.module";
+import { WorkspaceModule } from "./workspace/workspace.module";
+import { ChannelsModule } from "./channels/channels.module";
+import { SurveysModule } from "./surveys/surveys.module";
+import { ReportsModule } from "./reports/reports.module";
+import { AutomationModule } from "./automation/automation.module";
+import { Tickets } from "./tickets/tickets.service";
 @Module({
   imports: [
     CoreModule,
     AccountsModule,
-    TicketModule,
-    CatalogModule,
-    RoutingModule,
-    KnowledgeModule,
+    TicketsModule,
+    WorkspaceModule,
+    ChannelsModule,
+    SurveysModule,
+    ReportsModule,
+    AutomationModule,
   ],
 })
 class AppModule {}
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
+  if (process.env.TRUST_PROXY_HOPS)
+    app
+      .getHttpAdapter()
+      .getInstance()
+      .set("trust proxy", Number(process.env.TRUST_PROXY_HOPS));
   app.use(
     cookieParser(),
+    urlencoded({ extended: false, limit: "100kb" }),
     json({ limit: "3mb" }),
     (_req: Request, res: Response, next: NextFunction) => {
       res.set("Cache-Control", "no-store");
@@ -33,6 +46,9 @@ async function bootstrap() {
   const db = app.get(Database);
   await db.migrate();
   await seed(db, app.get(Tickets));
-  await app.listen(Number(process.env.PORT || 4000), "127.0.0.1");
+  await app.listen(
+    Number(process.env.PORT || 4000),
+    process.env.BIND_ADDRESS || "127.0.0.1",
+  );
 }
 bootstrap();

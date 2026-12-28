@@ -58,9 +58,9 @@ export async function api<T = unknown>(
       (
         {
           400: "اطلاعات واردشده را بررسی کنید",
-          401: "ایمیل یا رمز عبور نادرست است",
+          401: "ایمیل، رمز عبور یا کد ورود نادرست است",
           403: "اجازه این کار را ندارید",
-          409: "این ایمیل قبلاً ثبت شده است",
+          409: "امکان انجام این درخواست وجود ندارد",
           429: "کمی صبر کنید و دوباره تلاش کنید",
         } as Record<number, string>
       )[res.status] || "ارتباط با سرور برقرار نشد",
@@ -152,7 +152,57 @@ export function Login({
   run: Run;
   refresh: () => Promise<void>;
 }) {
-  const [register, set] = useState(false);
+  const [register, set] = useState(false),
+    [forgot, request] = useState(false),
+    [sent, mark] = useState(false);
+  const token =
+    typeof window === "undefined"
+      ? ""
+      : location.hash.match(/^#reset=([a-f0-9]{64})$/)?.[1];
+  if (token || forgot)
+    return (
+      <main className="login">
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const d = values(e.currentTarget);
+            run(async () => {
+              if (token) {
+                await api("reset", { password: d.password, token });
+                location.replace("/");
+                location.reload();
+              } else {
+                await api("forgot", d);
+                mark(true);
+              }
+            });
+          }}
+        >
+          <Logo />
+          <h1>بازیابی رمز عبور</h1>
+          {token ? (
+            <label>
+              رمز جدید
+              <input required type="password" minLength={10} name="password" />
+            </label>
+          ) : (
+            <label>
+              ایمیل
+              <input required name="email" type="email" />
+            </label>
+          )}
+          {sent ? (
+            <p>در صورت وجود حساب، پیوند بازیابی برایتان ارسال می‌شود.</p>
+          ) : (
+            <button className="primary">
+              {token ? "ذخیره رمز جدید" : "درخواست پیوند"}
+            </button>
+          )}
+          <a href="/">بازگشت به ورود</a>
+        </form>
+      </main>
+    );
   return (
     <main className="login">
       <form
@@ -170,6 +220,22 @@ export function Login({
         <Logo />
         <h1>{register ? "ساخت حساب مشتری" : "ورود به میز پشتیبانی"}</h1>
         <Credentials name={register} />
+        {!register && (
+          <>
+            <label>
+              کد رمزساز (در صورت فعال بودن)
+              <input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                name="code"
+                pattern="[0-9]{6}"
+              />
+            </label>
+            <button type="button" onClick={() => request(true)}>
+              رمز عبور را فراموش کرده‌ام
+            </button>
+          </>
+        )}
         <button className="primary">
           {register ? "ثبت‌نام و ورود" : "ورود"}
         </button>

@@ -37,21 +37,35 @@ docker compose exec -T db createdb -U postgres desk_test # once
 export TEST_DATABASE_URL="postgres://postgres:$POSTGRES_PASSWORD@127.0.0.1:5432/desk_test"
 npm run build
 npm test
+npm run load -w api
 npx playwright install chromium
 npm run e2e
 ```
 
 Set CHROMIUM_PATH to use an existing Chromium executable. The API suite exercises sessions, authorization, assignment, deadlines, attachment visibility, replies, satisfaction and publishing. Browser tests use synthetic accounts and capture screenshots under test-results.
 
-## Code map
+## Architecture
 
-- apps/api/src/main.ts composes the Nest modules into one process. Database access uses parameterized pg queries and a transaction helper. Each ticket change and its history entry commit together.
-- apps/api/src/accounts.ts handles registration, staff provisioning, cookie sessions, roles and request limits. Session tokens expire in 12 hours. Only their digests are persisted.
-- apps/api/src/tickets.ts owns ticket transitions, conversations, protected files and ratings. Staff can access all tickets in the organization. Customers see only their own public messages.
-- apps/api/src/workspace.ts defines the service catalog, knowledge and routing modules. Rules apply to newly created tickets. Default first replies are due in 1, 4, 24 or 48 hours by priority. Follow-ups default to 8 hours and resolution to 72 hours from creation. The clock runs continuously.
-- apps/api/schema.sql is applied at startup. apps/api/src/seed.ts provisions the admin once and seeds demo accounts only when explicitly enabled in a non-production environment with no tickets.
-- apps/web/app contains the inbox, thread, customer forms and management screens. packages/contracts contains shared TypeScript response types.
+Nest runs as a single modular application. Each feature under [apps/api/src](apps/api/src) separates HTTP controllers, Zod DTOs, business services and parameterized PostgreSQL repositories. The app starts with versioned migrations under a transaction-level advisory lock. The original schema remains the initial migration, so existing installations retain their data.
 
-## Deployment boundaries
+| Module | Responsibility |
+| --- | --- |
+| accounts | Registration, session cookies, scoped agent permissions, TOTP and password recovery |
+| tickets | Intake, assignment, attachments, protected notes, ratings and live conversations |
+| workspace | Service catalog, knowledge base and routing policies |
+| automation | Conditional routing, approval, working days, holidays and escalation |
+| channels | Inbound event deduplication, transactional outbox and delivery strategies |
+| surveys | Survey design, validation and per-ticket answers |
+| reports | Historical grouping by creation date, aggregated KPIs and CSV downloads |
 
-Use HTTPS, leave COOKIE_SECURE enabled, set NODE_ENV=production, omit DEMO_PASSWORD and provide a private database and a unique admin password before first startup. Changing the bootstrap variables does not rotate existing passwords. The current app is for evaluation. Plan for versioned migrations, backups, rate limiting at the trusted edge, password recovery, attachment scanning and monitoring before operating with real customers. The queue and reports currently load all visible tickets. Add server-side paging and aggregation before large-scale use.
+The Next.js app under [apps/web](apps/web) uses the same origin for requests and server-sent events. A committed PostgreSQL change triggers an inbox refresh. Clients fetch messages through the normal access checks. The web app falls back to periodic refresh. Shared response types live under [packages/contracts](packages/contracts).
+
+## Operating the desk
+
+- **امنیت و دسترسی** handles authenticator setup and agent permissions. Confirming an MFA change signs out all sessions. Wait for the next 30-second code before logging in again.
+- **ارجاع خودکار** sets first response, follow-up and resolution targets. **گردش کار** adds channel and priority conditions, approval requirements, escalation and holidays. The newest matching workflow wins. A rule applies to new tickets. Business time is Saturday through Wednesday, 09:00–17:00 in Tehran. The escalation worker checks every minute.
+- **نظرسنجی‌ها** publishes rating, single-choice and open-text questions. Customers can submit each active survey once per resolved or closed ticket.
+- **گزارش‌ها** groups tickets created in the selected date range. The results show current status, response and resolution times, missed deadlines and satisfaction. CSV uses the selected report filters.
+- **صف ارسال** shows the latest 100 outgoing jobs and allows retry of failed customer deliveries. Local development leaves delivery disabled by default.
+
+See [deployment and provider setup](docs/deployment.md) and [tested scope and limits](docs/coverage.md).

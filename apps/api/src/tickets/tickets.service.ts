@@ -1,0 +1,136 @@
+import {
+  Injectable,
+  BadRequestException,
+  ConflictException,
+} from "@nestjs/common";
+import { User, staff, permit, parse, Connection } from "../core";
+import { create, fields, message, score, Create } from "./tickets.dto";
+import { TicketsRepository } from "./tickets.repository";
+const labels: Record<string, string> = {
+  agent: "کارشناس",
+  priority: "اولویت",
+  category: "دسته‌بندی",
+  status: "وضعیت",
+  open: "باز",
+  waiting: "منتظر مشتری",
+  working: "در حال بررسی",
+  closed: "بسته",
+  resolved: "حل‌شده",
+  low: "کم",
+  normal: "عادی",
+  high: "زیاد",
+  urgent: "فوری",
+};
+
+@Injectable()
+export class Tickets {
+  constructor(private repo: TicketsRepository) {}
+  private authorize(u: User) {
+    if (u.role !== "customer") permit(u, "tickets");
+  }
+  list(u: User) {
+    this.authorize(u);
+    return this.repo.list(u);
+  }
+  detail(u: User, key: number) {
+    this.authorize(u);
+    return this.repo.detail(u, key);
+  }
+  download(u: User, key: number, mid: number) {
+    this.authorize(u);
+    return this.repo.download(u, key, mid);
+  }
+  rate(u: User, key: number, data: unknown) {
+    return this.repo.rate(u, key, parse(score, data).score);
+  }
+  async open(u: User, data: unknown) {
+    this.authorize(u);
+    const input = parse(create, data);
+    const owner = u.role === "customer" ? u.id : input.owner;
+    if (!owner) throw new BadRequestException();
+    if (u.role === "customer" && !["portal", "chat"].includes(input.channel))
+      throw new BadRequestException();
+
+    return this.repo.transaction((db) => this.insert(db, u.id, owner, input));
+  }
+  async insert(
+    db: Connection,
+    author: number,
+    owner: number,
+    input: Create,
+    provider?: Create["channel"] | "sms" | "whatsapp",
+  ) {
+    const service = await this.repo.customer(db, owner, input.category);
+    if (service.field && !input.answer) throw new BadRequestException();
+    const ticket = await this.repo.insert(db, owner, {
+      ...input,
+      channel: provider || input.channel,
+    });
+    await this.repo.append(db, ticket.id, author, {
+      ...input,
+      body: service.field
+        ? service.field + " — " + input.answer + "\n" + input.body
+        : input.body,
+      internal: false,
+    });
+
+    return ticket;
+  }
+  async follow(db: Connection, owner: number, key: number, body: string) {
+    await this.repo.append(db, key, owner, { body, internal: false });
+    await this.repo.onReply(db, key, true);
+  }
+  async reply(u: User, key: number, data: unknown) {
+    this.authorize(u);
+    const m = parse(message, data);
+    if (m.internal) staff(u);
+    return this.repo.transaction(async (db) => {
+      const t = await this.repo.get(db, u, key, true);
+      if (
+        !m.internal &&
+        u.role !== "customer" &&
+        ["pending", "rejected"].includes(t.approval)
+      )
+        throw new ConflictException();
+      await this.repo.append(db, key, u.id, m);
+      if (!m.internal) {
+        await this.repo.onReply(db, key, u.role === "customer");
+        if (u.role !== "customer") await this.repo.enqueue(db, key, m.body);
+      }
+      return { id: key };
+    });
+  }
+  async update(u: User, key: number, data: unknown) {
+    this.authorize(u);
+    staff(u);
+    const change = parse(fields.partial().strict(), data);
+    if (change.agent !== undefined) permit(u, "assign");
+    return this.repo.transaction(async (db) => {
+      const old = await this.repo.get(db, u, key, true);
+      const t = { ...old, ...change };
+
+      if (
+        old.approval === "pending" &&
+        ["closed", "resolved"].includes(t.status)
+      )
+        throw new ConflictException();
+      const assignee = await this.repo.change(db, key, t, change.category);
+      await this.repo.append(db, key, u.id, {
+        internal: true,
+        body:
+          "تغییر مشخصات تیکت‌ • " +
+          Object.entries(change)
+            .map(
+              ([k, v]) =>
+                labels[k] +
+                " ← " +
+                (k === "agent"
+                  ? (assignee?.name ?? "بدون مسئول")
+                  : (labels[String(v)] ?? v)),
+            )
+            .join(" / "),
+      });
+      return { id: key };
+    });
+  }
+}

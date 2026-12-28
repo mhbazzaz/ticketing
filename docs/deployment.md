@@ -1,0 +1,37 @@
+# Preparing a deployment
+
+The production Compose file is separate from local development. Use a new project name and a private environment file outside this checkout. Set POSTGRES_PASSWORD to a random URL-safe value, ADMIN_EMAIL to the initial operator, ADMIN_PASSWORD to a unique 10–72 byte password and PUBLIC_URL to the external HTTPS origin with no trailing slash. Admin bootstrapping only inserts new accounts. Editing the password variable does not rotate an existing account.
+
+## Offline checks
+
+```bash
+docker compose --env-file /secure/desk.env -p rasa -f compose.production.yaml config --quiet
+docker compose --env-file /secure/desk.env -p rasa -f compose.production.yaml build
+```
+
+The API and database have no published host ports. Web binds to localhost port 3000. Before enabling access, configure HTTPS at a reverse proxy, disable buffering for /api/live and allow long-lived HTTP responses. Configure forwarding headers at a trusted edge and set TRUST_PROXY_HOPS to the verified hop count. The default of zero groups requests from the same proxy under one IP limit. Check /api/health for database availability.
+
+Keep the test and production databases separate. Back up the database and verify restoration before upgrading. The API applies schema.sql and migrations/002.sql once at startup. Use a dedicated database account with limited privileges for an operating installation. The Compose example uses the bootstrap PostgreSQL account. Protect database storage and backups because they contain attachments, authenticator keys and pending mail content.
+
+The verification pipeline runs builds, PostgreSQL tests, a local workload and Chromium tests. It builds both Docker targets. A manually started workflow also packages the images as a short-lived artifact. There is no automatic rollout, registry publication or live provider setup.
+
+## Provider configuration
+
+Keep credentials out of source control. OUTBOX_ENABLED defaults to false. Inspect existing jobs before enabling the worker because it will process previously queued messages. Use isolated accounts for staging.
+
+| Setting | Use |
+| --- | --- |
+| SMTP_URL, MAIL_FROM | Authenticated SMTP transport URL and sender address. Use an encrypted transport and URL-encode credentials. |
+| INBOUND_EMAIL_TOKEN | Random value of at least 32 characters shared only with a trusted inbound-mail adapter. |
+| TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN | Twilio account and signature verification. |
+| TWILIO_NUMBER | Provisioned E.164 sender for SMS and voice. |
+| TWILIO_WHATSAPP | Approved WhatsApp sender including the whatsapp: prefix. |
+| DESK_PHONE | E.164 number for forwarding incoming calls and connecting callbacks. |
+
+Point a mail relay that validates incoming senders to POST /api/hooks/email. Use an Authorization bearer header with INBOUND_EMAIL_TOKEN and JSON containing id, from, subject and body. The id must be a stable message identifier. Replies with [#123] in the subject continue that sender's matching ticket. SMTP is outbound only. A mailbox poller and relay-specific MIME parsing are outside this build.
+
+Configure Twilio messaging and incoming call webhooks as form POSTs to /api/hooks/messages and /api/hooks/voice on PUBLIC_URL. The SDK checks the provider signature against the exact public URL. Signed SMS and WhatsApp messages continue the latest active thread for that sender. Incoming calls create a ticket and return TwiML to connect DESK_PHONE. A callback calls the original caller first, then bridges to the desk. These are Twilio voice features. Direct SIP/PBX provisioning, call recording and WhatsApp template management are outside this build.
+
+Provider contacts have separate identities from portal users. Only public text replies to provider-originated email, SMS or WhatsApp conversations enter the delivery queue. Attachments remain in the desk. Manually marked phone and email tickets are records without an external destination. Each provider event has a unique channel and external ID. Delivery jobs are inserted in the same transaction as the reply, leased with SKIP LOCKED and retried up to six attempts. Delivery is at least once, so a crash after acceptance may result in a duplicate. Success records provider acceptance, not delivery to the recipient.
+
+Password reset links expire in 15 minutes, invalidate prior links and revoke existing sessions on use. Configure SMTP, PUBLIC_URL and the worker before relying on recovery. TOTP remains enabled after a password reset. Prepare a separate administrative process for lost authenticator devices.

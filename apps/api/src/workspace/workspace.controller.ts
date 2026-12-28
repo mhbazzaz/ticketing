@@ -1,0 +1,45 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Delete,
+  Body,
+  Param,
+  ParseIntPipe,
+} from "@nestjs/common";
+import { Current, User } from "../core";
+import { WorkspaceService } from "./workspace.service";
+@Controller()
+export class WorkspaceController {
+  constructor(private service: WorkspaceService) {}
+  @Get("articles") articles() {
+    return this.service.articles();
+  }
+  @Post("articles") article(@Current() u: User, @Body() data: unknown) {
+    return this.service.article(u, data);
+  }
+  @Delete("articles/:id") removeArticle(
+    @Current() u: User,
+    @Param("id", ParseIntPipe) id: number,
+  ) {
+    return this.service.removeArticle(u, id);
+  }
+  @Get("services") services() {
+    return this.service.services();
+  }
+  @Post("services") save(@Current() u: User, @Body() data: unknown) {
+    return this.service.service(u, data);
+  }
+  @Get("rules") rules(@Current() u: User) {
+    return this.service.rules(u);
+  }
+  @Post("rules") rule(@Current() u: User, @Body() data: unknown) {
+    return this.service.rule(u, data);
+  }
+  @Delete("rules/:category") removeRule(
+    @Current() u: User,
+    @Param("category") category: string,
+  ) {
+    return this.service.removeRule(u, category);
+  }
+}

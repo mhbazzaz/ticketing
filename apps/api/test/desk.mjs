@@ -14,6 +14,10 @@ const server = spawn(process.execPath, ["dist/main.js"], {
     ...process.env,
     DATABASE_URL: url,
     PORT: "4099",
+    INBOUND_EMAIL_TOKEN: prefix,
+    OUTBOX_ENABLED: "false",
+    TWILIO_AUTH_TOKEN: prefix,
+    PUBLIC_URL: "https://desk.example.org",
     ADMIN_EMAIL: email("admin"),
     ADMIN_PASSWORD: password,
     DEMO_PASSWORD: "",
@@ -164,4 +168,277 @@ test("knowledge publishing and logout", async () => {
   await request("client", "logout", {});
   cookies.client = old;
   await request("client", "me", undefined, 401);
+});
+import pg from "pg";
+import { TOTP, Secret } from "otpauth";
+import twilio from "twilio";
+const db = new pg.Pool({ connectionString: url });
+after(() => db.end());
+test("permission updates take effect on active sessions", async () => {
+  await request("admin", "agents/" + agent.id + "/access", {
+    permissions: ["tickets"],
+  });
+  await request("agent", "reports", undefined, 403);
+  await request("agent", key, { agent: agent.id }, 403, "PATCH");
+  await request("admin", "agents/" + agent.id + "/access", {
+    permissions: ["tickets", "reports", "assign"],
+  });
+  assert.ok(
+    (await request("agent", "reports?group=category")).some(
+      (r) => r.label === prefix,
+    ),
+  );
+  assert.match(await request("agent", "reports/csv"), /response_minutes/);
+});
+test("business hours skip weekends and holidays", async () => {
+  await request("admin", "automation/holidays/2030-01-05", {});
+  const { rows } = await db.query(
+    "select deadline('2030-01-02 16:00+03:30',2,true) at time zone 'Asia/Tehran' as due",
+  );
+  assert.equal(rows[0].due.getDay(), 0);
+  assert.equal(rows[0].due.getHours(), 10);
+  await request(
+    "admin",
+    "automation/holidays/2030-01-05",
+    undefined,
+    200,
+    "DELETE",
+  );
+});
+test("workflow gates public replies, records approval and escalates exactly once", async () => {
+  const admin = await request("admin", "me");
+  const rule = await request("admin", "automation", {
+    category: prefix,
+    agent: agent.id,
+    priority: "urgent",
+    channel: null,
+    escalate: admin.id,
+    approval: true,
+  });
+  const { id } = await request("other", "tickets", input);
+  await request(
+    "agent",
+    "tickets/" + id + "/messages",
+    { body: "answer" },
+    409,
+  );
+  await request("agent", "automation/decision/" + id, { approve: true }, 403);
+  await request("admin", "automation/decision/" + id, { approve: true });
+  await db.query(
+    "update tickets set due=now()-interval '1 minute' where id=$1",
+    [id],
+  );
+  assert.ok((await request("admin", "automation/check", {})).count >= 1);
+  assert.equal((await request("admin", "automation/check", {})).count, 0);
+  assert.equal(
+    (await request("other", "tickets/" + id)).ticket.agent,
+    admin.id,
+  );
+  await request("admin", "automation/" + rule.id, undefined, 200, "DELETE");
+});
+test("survey enforces ownership, answers and single submission", async () => {
+  const { id: ticket } = await request("other", "tickets", input);
+  await request(
+    "admin",
+    "tickets/" + ticket,
+    { status: "resolved" },
+    200,
+    "PATCH",
+  );
+  const { id } = await request("admin", "surveys", {
+    title: prefix,
+    questions: [
+      { type: "choice", label: "Choice", options: ["yes", "no"] },
+      { type: "rating", label: "Rate" },
+    ],
+  });
+  const path = "surveys/" + id;
+  await request("other", path, { ticket, answers: ["invalid", 3] }, 400);
+  await request("other", path, { ticket, answers: ["yes", 4] });
+  await request("other", path, { ticket, answers: ["yes", 4] }, 404);
+  await request("other", path, undefined, 403);
+  assert.equal((await request("admin", path)).length, 1);
+  await request("admin", path, undefined, 200, "DELETE");
+});
+test("inbound duplicates and note visibility in outbox", async () => {
+  const msg = {
+    id: prefix,
+    from: "sender@example.org",
+    subject: "Refund",
+    body: "test",
+  };
+  const receive = async () => {
+    const r = await fetch(base + "hooks/email", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + prefix,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(msg),
+    });
+    assert.equal(r.status, 201);
+    return r.json();
+  };
+  await request("guest", "hooks/email", msg, 401);
+  const [a, b] = await Promise.all([receive(), receive()]);
+  assert.equal(a.ticket, b.ticket);
+  const path = "tickets/" + a.ticket + "/messages";
+  await request("agent", path, { internal: true, body: "internal" });
+  await request("agent", path, { body: "public" });
+  const jobs = (
+    await db.query("select payload from outbox where payload->>'ticket'=$1", [
+      String(a.ticket),
+    ])
+  ).rows;
+  assert.equal(jobs.length, 1);
+  msg.id = randomUUID();
+  msg.subject = "Re: [#" + a.ticket + "] Refund";
+  assert.equal((await receive()).ticket, a.ticket);
+  assert.equal(
+    (await request("admin", "tickets/" + a.ticket)).ticket.status,
+    "open",
+  );
+  assert.equal(jobs[0].payload.text, "public");
+});
+test("Twilio-signed form inputs create SMS, WhatsApp and call tickets", async () => {
+  for (const [route, data, kind] of [
+    [
+      "messages",
+      { From: "+15551234567", MessageSid: prefix, Body: "text" },
+      "sms",
+    ],
+    [
+      "messages",
+      { From: "whatsapp:+15551234567", MessageSid: prefix, Body: "hello" },
+      "whatsapp",
+    ],
+    ["voice", { From: "+15551234567", CallSid: prefix }, "phone"],
+  ]) {
+    const path = "hooks/" + route;
+    const signature = twilio.getExpectedTwilioSignature(
+      prefix,
+      "https://desk.example.org/api/" + path,
+      data,
+    );
+    const r = await fetch(base + path, {
+      method: "POST",
+      headers: { "x-twilio-signature": signature },
+      body: new URLSearchParams(data),
+    });
+    assert.equal(r.status, 201);
+    assert.match(await r.text(), /Response/);
+    const ticket = (
+      await db.query(
+        "select ticket from intake where channel=$1 and external_id=$2",
+        [kind, prefix],
+      )
+    ).rows[0].ticket;
+    if (kind === "phone") await request("agent", "callback/" + ticket, {});
+    else
+      await request("agent", "tickets/" + ticket + "/messages", {
+        body: "thanks",
+      });
+    assert.equal(
+      (
+        await db.query("select kind from outbox where payload->>'ticket'=$1", [
+          String(ticket),
+        ])
+      ).rows[0].kind,
+      kind === "phone" ? "voice" : kind,
+    );
+  }
+});
+test("single-use recovery expires sessions and MFA prevents OTP reuse", async () => {
+  const addr = email("other");
+  await request("guest", "forgot", { email: addr });
+  const token = (
+    await db.query(
+      "select payload->>'text' link from outbox where payload->>'to'=$1 order by id desc limit 1",
+      [addr],
+    )
+  ).rows[0].link.split("=")[1];
+  const next = randomUUID();
+  await request("guest", "reset", { token, password: next });
+  await request("guest", "reset", { token, password: next }, 400);
+  await request("other", "me", undefined, 401);
+  await request("other", "login", { email: addr, password: next });
+  const { secret } = await request("other", "mfa/start", { password: next });
+  const otp = new TOTP({ secret: Secret.fromBase32(secret) });
+  await request("other", "mfa/confirm", { code: otp.generate() });
+  await request("other", "login", { email: addr, password: next }, 401);
+  const code = otp.generate({ timestamp: Date.now() + 30000 });
+  await request("other", "login", { email: addr, password: next, code });
+  await request("other", "login", { email: addr, password: next, code }, 401);
+});
+import { ChannelsRepository } from "../dist/channels/channels.repository.js";
+import { OutboxService } from "../dist/channels/outbox.service.js";
+import { createServer } from "node:net";
+test("SMTP strategy delivers through local server, clears payload and retries failures", async () => {
+  const smtp = createServer((socket) => {
+    socket.write("220 local test\r\n");
+    let buf = "",
+      reading = false;
+    socket.on("data", (data) => {
+      buf += data;
+      while (buf.includes("\r\n")) {
+        const i = buf.indexOf("\r\n"),
+          line = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        if (reading) {
+          if (line !== ".") continue;
+          reading = false;
+          socket.write("250 OK\r\n");
+          continue;
+        }
+        if (line === "DATA") {
+          socket.write("354 Continue\r\n");
+          reading = true;
+        } else if (line === "QUIT") socket.end("221 bye\r\n");
+        else socket.write("250 OK\r\n");
+      }
+    });
+  });
+  await new Promise((resolve) => smtp.listen(0, "127.0.0.1", resolve));
+  try {
+    process.env.MAIL_FROM = "desk@example.org";
+    process.env.SMTP_URL = "smtp://127.0.0.1:" + smtp.address().port;
+    const conn = await db.connect();
+    try {
+      await conn.query("begin");
+      await conn.query("lock table outbox in share row exclusive mode");
+      await conn.query(
+        "update outbox set available=now()+interval '1 hour' where sent is null",
+      );
+      const id = (
+        await conn.query(
+          "insert into outbox(kind,payload) values('email',$1) returning id",
+          [
+            {
+              to: "recipient@example.org",
+              text: "hello",
+              subject: "local test",
+            },
+          ],
+        )
+      ).rows[0].id;
+      const local = new ChannelsRepository(conn);
+      const send = new OutboxService(local);
+      delete process.env.MAIL_FROM;
+      await send.drain();
+      const row = async () =>
+        (await conn.query("select * from outbox where id=$1", [id])).rows[0];
+      assert.equal((await row()).attempts, 1);
+      assert.equal((await row()).sent, null);
+      process.env.MAIL_FROM = "desk@example.org";
+      await conn.query("update outbox set available=now() where id=$1", [id]);
+      await send.drain();
+      assert.ok((await row()).sent);
+      assert.deepEqual((await row()).payload, {});
+    } finally {
+      await conn.query("rollback");
+      conn.release();
+    }
+  } finally {
+    smtp.close();
+  }
 });

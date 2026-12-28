@@ -1,3 +1,4 @@
+import { Feedback } from "./surveys";
 import { useState, useEffect, useRef } from "react";
 import useSWR from "swr";
 import {
@@ -203,7 +204,7 @@ export function Thread({
   const { data, mutate, error } = useSWR<{ ticket: Ticket; messages: Entry[] }>(
     path,
     (k) => api(k),
-    { refreshInterval: 4000 },
+    { refreshInterval: 45000 },
   );
   const [note, setNote] = useState(false),
     [text, setText] = useState(""),
@@ -227,7 +228,7 @@ export function Thread({
     });
   }
   return (
-    <section className="thread">
+    <section className={t.channel === "chat" ? "thread chat" : "thread"}>
       <header>
         <div className="line">
           <button className="back" aria-label="بازگشت" onClick={back}>
@@ -235,7 +236,11 @@ export function Thread({
           </button>
           <span>تیکت #{fa(id)}</span>
           <span>·</span>
-          {t.category} · {channels[t.channel]}
+          {t.category} ·{" "}
+          {channels[t.channel] ||
+            ({ sms: "پیامک", whatsapp: "واتس‌اپ" } as Record<string, string>)[
+              t.channel
+            ]}
           <span className={"badge " + t.status}>{status[t.status]}</span>
         </div>
         <h2>{t.subject}</h2>
@@ -257,6 +262,9 @@ export function Thread({
             </select>
             <select
               aria-label="کارشناس"
+              disabled={
+                me.role === "agent" && !me.permissions?.includes("assign")
+              }
               value={t.agent || ""}
               onChange={(e) =>
                 change({ agent: Number(e.target.value) || null })
@@ -281,6 +289,45 @@ export function Thread({
               ))}
             </select>
           </div>
+        )}
+        {["pending", "rejected"].includes(t.approval) && (
+          <div className="line">
+            <small>
+              {t.approval === "pending" ? "در انتظار تأیید" : "رد شده"}
+            </small>
+            {(me.role === "admin" ||
+              (agent && me.permissions?.includes("approve"))) &&
+              [true, false].map((approve) => (
+                <button
+                  key={String(approve)}
+                  onClick={() =>
+                    run(async () => {
+                      await api("automation/decision/" + id, { approve });
+                      await mutate();
+                      await refresh();
+                    })
+                  }
+                >
+                  {approve ? "تأیید" : "رد درخواست"}
+                </button>
+              ))}
+          </div>
+        )}
+        {t.escalated && (
+          <small className="late">به مسئول پیگیری ارجاع شد</small>
+        )}
+        {agent && t.channel === "phone" && (
+          <button
+            onClick={() => {
+              if (confirm("تماس با مشتری برقرار شود؟"))
+                run(async () => {
+                  await api("callback/" + id, {});
+                  alert("تماس در صف قرار گرفت");
+                });
+            }}
+          >
+            تماس برگشتی
+          </button>
         )}
       </header>
       <div className="messages" ref={area}>
@@ -333,6 +380,7 @@ export function Thread({
             </div>
           </div>
         )}
+        {!agent && done(t) && <Feedback ticket={id} run={run} />}
       </div>
       <form
         className={"compose " + (note ? "note" : "")}
@@ -404,7 +452,12 @@ export function Thread({
               </label>
             )}
           </div>
-          <button className="primary" disabled={!text.trim()}>
+          <button
+            className="primary"
+            disabled={
+              !text.trim() || (agent && !note && t.approval === "pending")
+            }
+          >
             {note ? "ثبت یادداشت" : "ارسال پاسخ"}
             <Send />
           </button>

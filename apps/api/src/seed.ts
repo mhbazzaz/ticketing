@@ -1,6 +1,6 @@
 import { hash } from "bcryptjs";
 import { Database } from "./core";
-import { Tickets } from "./tickets";
+import { Tickets } from "./tickets/tickets.service";
 export async function seed(db: Database, tickets: Tickets) {
   const password = process.env.ADMIN_PASSWORD;
   if (password) {

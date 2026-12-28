@@ -1,0 +1,37 @@
+import { z } from "zod";
+import { body, title } from "../core";
+export const mail = z.object({
+  id: title,
+  from: z.email().max(254),
+  subject: title,
+  body,
+});
+export const inbound = z.object({
+  From: z.string().regex(/^(whatsapp:)?\+[1-9]\d{6,14}$/),
+  MessageSid: title,
+  Body: body,
+});
+export const call = z.object({
+  From: z.string().regex(/^\+[1-9]\d{6,14}$/),
+  CallSid: title,
+});
+export type Event = {
+  id: string;
+  from: string;
+  subject: string;
+  body: string;
+  channel: "email" | "sms" | "whatsapp" | "phone";
+};
+export type Payload = {
+  to: string;
+  text: string;
+  subject: string;
+  ticket?: number;
+  recovery?: boolean;
+};
+export type Job = {
+  id: string;
+  kind: string;
+  attempts: number;
+  payload: Payload;
+};
