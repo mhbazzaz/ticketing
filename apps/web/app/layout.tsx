@@ -16,7 +16,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html className={estedad.variable} lang="fa" dir="rtl">
+    <html
+      className={estedad.variable}
+      lang="fa"
+      dir="rtl"
+      suppressHydrationWarning
+    >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("desk-theme");var d=t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.style.colorScheme=d?"dark":"light";}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body>{children}</body>
     </html>
   );

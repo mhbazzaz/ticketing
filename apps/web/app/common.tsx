@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Ticket } from "@desk/contracts";
+import { ThemeToggle } from "./theme";
 export const status: Record<string, string> = {
   open: "باز",
   working: "در حال بررسی",
@@ -53,21 +54,28 @@ export async function api<T = unknown>(
   if (res.status === 401 && path !== "login" && path !== "me")
     location.reload();
   const result = await res.json().catch(() => null);
-  if (!res.ok)
+  if (!res.ok) {
+    const server =
+      typeof result?.message === "string" && /[\u0600-\u06FF]/.test(result.message)
+        ? result.message
+        : "";
     throw Error(
-      (
-        {
-          400: "اطلاعات واردشده را بررسی کنید",
-          401: "ایمیل، رمز عبور یا کد ورود نادرست است",
-          403: "اجازه این کار را ندارید",
-          409:
-            method === "PATCH"
-              ? "تیکت تغییر کرده است؛ اطلاعات را بررسی کنید"
-              : "امکان انجام این درخواست وجود ندارد",
-          429: "کمی صبر کنید و دوباره تلاش کنید",
-        } as Record<number, string>
-      )[res.status] || "ارتباط با سرور برقرار نشد",
+      server ||
+        (
+          {
+            400: "اطلاعات واردشده را بررسی کنید",
+            401: "ایمیل، رمز عبور یا کد ورود نادرست است",
+            403: "اجازه این کار را ندارید",
+            409:
+              method === "PATCH" && path.startsWith("tickets/")
+                ? "تیکت تغییر کرده است؛ اطلاعات را بررسی کنید"
+                : "امکان انجام این درخواست وجود ندارد",
+            429: "کمی صبر کنید و دوباره تلاش کنید",
+          } as Record<number, string>
+        )[res.status] ||
+        "ارتباط با سرور برقرار نشد",
     );
+  }
   return result;
 }
 export type Run = (fn: () => Promise<void>) => void;
@@ -76,7 +84,7 @@ export const values = (form: HTMLFormElement) =>
 export function Logo() {
   return (
     <div className="logo">
-      <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden>
+      <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true">
         <path
           d="M4 19A15 15 0 0 1 19 4H36V20A15 15 0 0 1 21 35H4l4-6a15 15 0 0 1-4-10Z"
           fill="var(--brand)"
@@ -170,6 +178,7 @@ export function Login({
   if (token || forgot)
     return (
       <main className="login">
+        <ThemeToggle />
         <form
           className="stack"
           onSubmit={(e) => {
@@ -213,6 +222,7 @@ export function Login({
     );
   return (
     <main className="login">
+      <ThemeToggle />
       <form
         className="stack"
         onSubmit={(e) => {

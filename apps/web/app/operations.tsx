@@ -1,4 +1,6 @@
 import { Confirm } from "./modal";
+import { JalaliDate } from "./jalali-date";
+import { formatJalali } from "./jalali";
 import { MailCheck, Download } from "lucide-react";
 import { useState } from "react";
 import useSWR from "swr";
@@ -147,19 +149,24 @@ export function Automation({
         className="row holiday"
         onSubmit={(e) => {
           e.preventDefault();
-          send("/holidays/" + values(e.currentTarget).date, {});
+          const date = values(e.currentTarget).date;
+          if (!date) return;
+          send("/holidays/" + date, {});
         }}
       >
-        <input aria-label="تاریخ تعطیلی" name="date" required type="date" />
+        <label>
+          تاریخ تعطیلی
+          <JalaliDate name="date" label="تاریخ تعطیلی" required />
+        </label>
         <button>ثبت تعطیلی</button>
       </form>
       {data?.days.map((day) => (
         <div key={day} className="row">
-          {day}
+          {formatJalali(day, true)}
           <Confirm
             action="حذف"
             title="حذف تعطیلی"
-            description={`روز ${day} از تقویم تعطیلات حذف شود؟`}
+            description={`روز ${formatJalali(day, true)} از تقویم تعطیلات حذف شود؟`}
             onConfirm={() => send("/holidays/" + day)}
           />
         </div>
@@ -281,11 +288,11 @@ export function Report() {
       >
         <label>
           از
-          <input type="date" name="from" />
+          <JalaliDate name="from" label="از تاریخ" />
         </label>
         <label>
           تا
-          <input type="date" name="to" />
+          <JalaliDate name="to" label="تا تاریخ" />
         </label>
         <label>
           گروه‌بندی
@@ -338,7 +345,9 @@ export function Report() {
                     {channels[r.label] ||
                       priorities[r.label] ||
                       status[r.label] ||
-                      r.label}
+                      (/^\d{4}-\d{2}-\d{2}$/.test(r.label)
+                        ? formatJalali(r.label, true)
+                        : r.label)}
                   </td>
                   {[
                     "total",

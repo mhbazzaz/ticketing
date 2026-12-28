@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Delete,
   Body,
   Param,
@@ -30,6 +31,19 @@ export class WorkspaceController {
   }
   @Post("services") save(@Current() u: User, @Body() data: unknown) {
     return this.service.service(u, data);
+  }
+  @Patch("services/:category") updateService(
+    @Current() u: User,
+    @Param("category") category: string,
+    @Body() data: unknown,
+  ) {
+    return this.service.updateService(u, category, data);
+  }
+  @Delete("services/:category") removeService(
+    @Current() u: User,
+    @Param("category") category: string,
+  ) {
+    return this.service.removeService(u, category);
   }
   @Get("rules") rules(@Current() u: User) {
     return this.service.rules(u);

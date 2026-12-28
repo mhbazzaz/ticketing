@@ -24,7 +24,10 @@ import {
   RefreshCw,
   MessageCircle,
   Library,
+  PanelRightClose,
+  PanelRightOpen,
 } from "lucide-react";
+import { ThemeToggle } from "./theme";
 import type { User, TicketPage, Service } from "@desk/contracts";
 import {
   Logo,
@@ -135,7 +138,17 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
     [menu, toggle] = useState(false),
     [priority, setP] = useState(""),
     [state, setS] = useState(""),
-    [filters, expand] = useState(false);
+    [filters, expand] = useState(false),
+    [railClosed, setRailClosed] = useState(false);
+  useEffect(() => {
+    setRailClosed(localStorage.getItem("desk-rail") === "closed");
+  }, []);
+  function toggleRail() {
+    setRailClosed((closed) => {
+      localStorage.setItem("desk-rail", closed ? "open" : "closed");
+      return !closed;
+    });
+  }
   const menuButton = useRef<HTMLButtonElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -233,9 +246,9 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
   const { data: services = [] } = useSWR<Service[]>("services", (k: string) =>
     api<Service[]>(k),
   );
-  const categories = Array.from(
-    new Set([...defaults, ...services.map((s) => s.category)]),
-  );
+  const categories = services.length
+    ? services.map((s) => s.category)
+    : defaults;
   const props = { me, people, refresh, run, categories, services };
   function navigate(index: number) {
     go(index);
@@ -249,7 +262,10 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
     setS("");
   }
   return (
-    <main className="shell">
+    <main className={"shell" + (railClosed ? " rail-closed" : "")}>
+      <a className="skip" href="#content">
+        رفتن به محتوا
+      </a>
       {menu && (
         <button
           className="shade"
@@ -262,13 +278,14 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
         <button
           className="primary"
           disabled={!canRead}
+          aria-label="تیکت جدید"
           onClick={() => {
             toggle(false);
             show(true);
           }}
         >
           <Plus />
-          تیکت جدید
+          <span className="nav-label">تیکت جدید</span>
         </button>
         <nav aria-label="بخش‌ها">
           {pages.map((title, i) => {
@@ -288,9 +305,11 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                   data-section={i === 4 || i === 9 ? "start" : undefined}
                   className={page === i ? "current" : ""}
                   onClick={() => navigate(i)}
+                  aria-label={title}
+                  title={title}
                 >
                   <Icon />
-                  {title}
+                  <span className="nav-label">{title}</span>
                   {i === 0 && <b>{fa(active?.count ?? 0)}</b>}
                 </button>
               )
@@ -299,7 +318,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
         </nav>
         <div className="profile line">
           <Avatar name={me.name} />
-          <div>
+          <div className="nav-label">
             <b>{me.name}</b>
             <small>
               {
@@ -323,6 +342,8 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
         </div>
       </aside>
       <div
+        id="content"
+        tabIndex={-1}
         className={
           "content " + (page === 0 && key && selected ? "reading" : "")
         }
@@ -342,6 +363,16 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
             <h1>{pages[page]}</h1>
           </div>
           <div className="line">
+            <button
+              className="rail-toggle"
+              aria-controls="navigation"
+              aria-expanded={!railClosed}
+              aria-label={railClosed ? "باز کردن منو" : "بستن منو"}
+              onClick={toggleRail}
+            >
+              {railClosed ? <PanelRightOpen /> : <PanelRightClose />}
+            </button>
+            <ThemeToggle />
             {canRead && (
               <button
                 className="mobile-new primary"
@@ -470,13 +501,20 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                   </button>
                 ))}
                 {!rows.length && (
-                  <p className="empty">
-                    {isLoading
-                      ? "در حال دریافت…"
-                      : error
-                        ? "خطا در دریافت تیکت‌ها"
-                        : "تیکتی پیدا نشد"}
-                  </p>
+                  <div className="empty">
+                    <p>
+                      {isLoading
+                        ? "در حال دریافت…"
+                        : error
+                          ? "خطا در دریافت تیکت‌ها"
+                          : "تیکتی پیدا نشد"}
+                    </p>
+                    {!isLoading && !error && (
+                      <small>
+                        صف یا فیلتر را عوض کنید، یا تیکت جدید بسازید.
+                      </small>
+                    )}
+                  </div>
                 )}
               </div>
               {(queue?.next || history.length > 0) && (
@@ -518,6 +556,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
               <div className="empty">
                 <Inbox size={40} />
                 <p>صندوق خالی است</p>
+                <small>یک تیکت از صف انتخاب کنید یا تیکت جدید بسازید.</small>
               </div>
             )}
           </div>

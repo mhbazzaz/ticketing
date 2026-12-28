@@ -7,11 +7,9 @@
   padding: 0;
   color: var(--ink);
   border: 0;
-  border-radius: 20px;
+  border-radius: 12px;
   background: var(--paper);
-  box-shadow:
-    0 25px 90px #13213333,
-    0 6px 18px #13213312;
+  border: 1px solid var(--edge);
   overflow: hidden;
 }
 .modal[open] {
@@ -23,8 +21,7 @@
 }
 .modal::backdrop,
 .shade {
-  background: rgb(29 43 64 / 33%);
-  backdrop-filter: blur(4px);
+  background: rgb(11 22 36 / 58%);
 }
 .modal > header {
   flex: none;
@@ -119,10 +116,11 @@
   font-size: 13px;
 }
 .modal .destructive {
-  background: #b42a34;
+  background: var(--danger);
 }
-.modal .destructive:enabled:hover {
-  background: #94202a;
+.modal .destructive:enabled:hover,
+.modal .destructive:enabled:active {
+  background: #8e1b12;
 }
 @media (max-width: 580px) {
   .modal:not(.compact) {

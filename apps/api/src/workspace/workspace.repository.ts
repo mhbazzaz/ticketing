@@ -1,4 +1,8 @@
-import { Injectable } from "@nestjs/common";
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { z } from "zod";
 import * as dto from "./workspace.dto";
 import { Database, one } from "../core";
@@ -34,12 +38,80 @@ export class WorkspaceRepository {
     return (await this.db.query("select * from services order by category"))
       .rows;
   }
-  service(s: z.infer<typeof dto.service>) {
+  async service(s: z.infer<typeof dto.service>) {
+    const exists = await this.db.query(
+      "select 1 from services where category=$1",
+      [s.category],
+    );
+    if (exists.rowCount)
+      throw new ConflictException("خدمتی با این نام از قبل وجود دارد");
     return one<{ category: string }>(
       this.db,
-      "insert into services(category,description,field) values($1,$2,$3) on conflict(category) do update set description=$2,field=$3 returning category",
+      "insert into services(category,description,field) values($1,$2,$3) returning category",
       [s.category, s.description, s.field],
     );
+  }
+  updateService(current: string, s: z.infer<typeof dto.service>) {
+    return this.db.transaction(async (db) => {
+      const found = await db.query(
+        "select category from services where category=$1 for update",
+        [current],
+      );
+      if (!found.rowCount) throw new NotFoundException();
+      if (s.category !== current) {
+        const clash = await db.query(
+          "select 1 from services where category=$1",
+          [s.category],
+        );
+        if (clash.rowCount)
+          throw new ConflictException("خدمتی با این نام از قبل وجود دارد");
+        await db.query("update tickets set category=$1 where category=$2", [
+          s.category,
+          current,
+        ]);
+        await db.query("update articles set category=$1 where category=$2", [
+          s.category,
+          current,
+        ]);
+        await db.query("update rules set category=$1 where category=$2", [
+          s.category,
+          current,
+        ]);
+        await db.query("update flows set category=$1 where category=$2", [
+          s.category,
+          current,
+        ]);
+      }
+      return one<{ category: string }>(
+        db,
+        "update services set category=$1,description=$2,field=$3 where category=$4 returning category",
+        [s.category, s.description, s.field, current],
+      );
+    });
+  }
+  removeService(category: string) {
+    return this.db.transaction(async (db) => {
+      const found = await db.query(
+        "select category from services where category=$1 for update",
+        [category],
+      );
+      if (!found.rowCount) throw new NotFoundException();
+      const used = await db.query(
+        "select 1 from tickets where category=$1 limit 1",
+        [category],
+      );
+      if (used.rowCount)
+        throw new ConflictException(
+          "این خدمت در تیکت‌ها استفاده شده و حذف نمی‌شود",
+        );
+      await db.query("delete from flows where category=$1", [category]);
+      await db.query("delete from rules where category=$1", [category]);
+      return one<{ category: string }>(
+        db,
+        "delete from services where category=$1 returning category",
+        [category],
+      );
+    });
   }
   async rules() {
     return (await this.db.query("select * from rules")).rows;

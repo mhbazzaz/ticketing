@@ -1,6 +1,7 @@
 import { Modal, Confirm } from "./modal";
 import { Plus } from "lucide-react";
-import { FileText, Search, Layers, Workflow } from "lucide-react";
+import { FileText, Search, Layers, Users, Workflow, Pencil } from "lucide-react";
+import type { Service } from "@desk/contracts";
 import { Report } from "./operations";
 import useSWR, { useSWRConfig } from "swr";
 import { useState } from "react";
@@ -68,6 +69,7 @@ export function Workspace({
           ? "services"
           : "rules";
   const [editing, setEditing] = useState(false);
+  const [serviceEdit, setServiceEdit] = useState<Service | null>(null);
   const [saving, setSaving] = useState(false);
   const editorTitle =
     page === 1
@@ -75,13 +77,22 @@ export function Workspace({
       : page === 2
         ? "افزودن کارشناس"
         : page === 5
-          ? "افزودن یا ویرایش خدمت"
+          ? serviceEdit
+            ? "ویرایش خدمت"
+            : "افزودن خدمت"
           : "تعریف یا تغییر قانون";
-  const close = () => setEditing(false);
+  const close = () => {
+    setEditing(false);
+    setServiceEdit(null);
+  };
+  const listedServices = services.filter((s) =>
+    matches(s.category + " " + s.description + " " + s.field),
+  );
   function remove(key: string | number) {
     run(async () => {
       await api(path + "/" + encodeURIComponent(key), undefined, "DELETE");
       await mutate(path);
+      if (page === 5) await mutate("services");
     });
   }
   return (
@@ -155,13 +166,20 @@ export function Workspace({
                 me.role === "agent" &&
                 me.permissions?.includes("publish"))) && (
               <div className="editor-bar">
-                <button className="primary" onClick={() => setEditing(true)}>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setServiceEdit(null);
+                    setEditing(true);
+                  }}
+                >
                   <Plus />
-                  {editorTitle}
+                  {page === 5 ? "افزودن خدمت" : editorTitle}
                 </button>
                 {editing && (
                   <Modal title={editorTitle} close={close} busy={saving}>
                     <form
+                      key={serviceEdit?.category ?? "new"}
                       className="modal-form"
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -171,7 +189,10 @@ export function Workspace({
                           setSaving(true);
                           try {
                             await api(
-                              path,
+                              page === 5 && serviceEdit
+                                ? "services/" +
+                                    encodeURIComponent(serviceEdit.category)
+                                : path,
                               page === 4
                                 ? {
                                     ...data,
@@ -182,10 +203,12 @@ export function Workspace({
                                     resolution: Number(data.resolution),
                                   }
                                 : data,
+                              page === 5 && serviceEdit ? "PATCH" : "POST",
                             );
                             close();
                             await mutate(page === 2 ? "people" : path);
                             if (page === 2) await mutate("people?scope=staff");
+                            if (page === 5) await mutate("services");
                           } finally {
                             setSaving(false);
                           }
@@ -224,7 +247,12 @@ export function Workspace({
                           <>
                             <label>
                               نام خدمت
-                              <input name="category" required minLength={2} />
+                              <input
+                                name="category"
+                                required
+                                minLength={2}
+                                defaultValue={serviceEdit?.category}
+                              />
                             </label>
                             <label>
                               توضیح
@@ -232,11 +260,15 @@ export function Workspace({
                                 name="description"
                                 required
                                 minLength={2}
+                                defaultValue={serviceEdit?.description}
                               />
                             </label>
                             <label>
                               عنوان فیلد الزامی در فرم تیکت (اختیاری)
-                              <input name="field" />
+                              <input
+                                name="field"
+                                defaultValue={serviceEdit?.field}
+                              />
                             </label>
                           </>
                         ) : page === 2 ? (
@@ -314,7 +346,7 @@ export function Workspace({
                 )}
               </div>
             )}
-            {page !== 4 && page !== 5 && (
+            {page !== 4 && (
               <label className="search directory">
                 <Search />
                 <input
@@ -322,21 +354,37 @@ export function Workspace({
                   placeholder={
                     page === 1
                       ? "جستجو در عنوان، دسته و متن مقاله…"
-                      : "جستجو با نام یا ایمیل…"
+                      : page === 5
+                        ? "جستجو در نام یا توضیح خدمت…"
+                        : "جستجو با نام یا ایمیل…"
                   }
                   value={q}
                   onChange={(e) => set(e.target.value)}
                 />
                 <small>
-                  {fa(page === 1 ? guides.length : results.length)}{" "}
-                  {page === 1 ? "مقاله" : "نفر"}
+                  {fa(
+                    page === 1
+                      ? guides.length
+                      : page === 5
+                        ? listedServices.length
+                        : results.length,
+                  )}{" "}
+                  {page === 1 ? "مقاله" : page === 5 ? "خدمت" : "نفر"}
                 </small>
               </label>
             )}
           </div>
           {page === 1 ? (
-            !guides.length && q ? (
-              <p>مقاله‌ای پیدا نشد</p>
+            !guides.length ? (
+              <div className="blank">
+                <FileText />
+                <h2>{q ? "مقاله‌ای پیدا نشد" : "هنوز مقاله‌ای منتشر نشده"}</h2>
+                <p>
+                  {q
+                    ? "عبارت دیگری جستجو کنید."
+                    : "اولین مقاله را منتشر کنید تا هنگام ثبت تیکت دیده شود."}
+                </p>
+              </div>
             ) : (
               guides.map((a) => (
                 <details className="guide" key={a.id}>
@@ -358,8 +406,16 @@ export function Workspace({
               ))
             )
           ) : page === 2 ? (
-            !results.length && q ? (
-              <p>مخاطبی پیدا نشد</p>
+            !results.length ? (
+              <div className="blank">
+                <Users />
+                <h2>{q ? "مخاطبی پیدا نشد" : "هنوز مخاطبی ثبت نشده"}</h2>
+                <p>
+                  {q
+                    ? "نام یا ایمیل دیگری جستجو کنید."
+                    : "کارشناس یا مشتری پس از ثبت در این فهرست دیده می‌شود."}
+                </p>
+              </div>
             ) : (
               results.map((p) => (
                 <div className="line person" key={p.id}>
@@ -377,13 +433,49 @@ export function Workspace({
               ))
             )
           ) : page === 5 ? (
-            services.map((s) => (
-              <div className="service line" key={s.category}>
+            !listedServices.length ? (
+              <div className="blank">
                 <Layers />
-                <b>{s.category}</b> <span>{s.description}</span>
-                {s.field && " · " + s.field}
+                <h2>{q ? "خدمتی پیدا نشد" : "هنوز خدمتی ثبت نشده"}</h2>
+                <p>
+                  {q
+                    ? "نام یا توضیح دیگری جستجو کنید."
+                    : "اولین خدمت را اضافه کنید تا در فرم تیکت دیده شود."}
+                </p>
               </div>
-            ))
+            ) : (
+              listedServices.map((s) => (
+                <div className="service line" key={s.category}>
+                  <Layers />
+                  <div className="service-copy">
+                    <b>{s.category}</b>
+                    <span>{s.description}</span>
+                    {s.field && <small>فیلد الزامی: {s.field}</small>}
+                  </div>
+                  {admin && (
+                    <div className="service-actions">
+                      <button
+                        type="button"
+                        aria-label={"ویرایش " + s.category}
+                        onClick={() => {
+                          setServiceEdit(s);
+                          setEditing(true);
+                        }}
+                      >
+                        <Pencil />
+                        ویرایش
+                      </button>
+                      <Confirm
+                        title="حذف خدمت"
+                        description={`خدمت «${s.category}» حذف شود؟ اگر در تیکتی استفاده شده باشد، حذف انجام نمی‌شود.`}
+                        action="حذف"
+                        onConfirm={() => remove(s.category)}
+                      />
+                    </div>
+                  )}
+                </div>
+              ))
+            )
           ) : rules.length ? (
             rules.map((r) => (
               <div className="row" key={r.category}>

@@ -25,6 +25,14 @@ export class WorkspaceService {
     staff(u, true);
     return this.repo.service(parse(dto.service, data));
   }
+  updateService(u: User, category: string, data: unknown) {
+    staff(u, true);
+    return this.repo.updateService(category, parse(dto.service, data));
+  }
+  removeService(u: User, category: string) {
+    staff(u, true);
+    return this.repo.removeService(category);
+  }
   rules(u: User) {
     staff(u, true);
     return this.repo.rules();
