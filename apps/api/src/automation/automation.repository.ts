@@ -40,7 +40,7 @@ select category,$2,$3,$4,$5,$6 from services where category=$1 and
     return this.db.transaction(async (db) => {
       const result = await one<{ id: number }>(
         db,
-        "update tickets set updated=now(),approval=$2,status=case when $3 then 'working' else 'closed' end,resolved_at=case when not $3 then now() end where id=$1 and approval in ('pending','rejected') returning id",
+        "update tickets set updated=now(),approval=$2,status=case when $3 then 'working' else 'closed' end,resolved_at=case when not $3 then now() end where id=$1 and approval='pending' returning id",
         [id, approve ? "approved" : "rejected", approve],
       );
       await db.query(
@@ -52,9 +52,11 @@ select category,$2,$3,$4,$5,$6 from services where category=$1 and
   }
   async escalate() {
     return (
-      await this.db
-        .query(`update tickets set agent=supervisor,priority='urgent',updated=now(),escalated=now()
-where supervisor is not null and escalated is null and status not in ('resolved','closed') and ((answered is null and due<now()) or next_due<now() or resolve_due<now())`)
+      await this.db.query(`with ready as (
+select id from tickets where supervisor is not null and escalated is null and status not in ('resolved','closed')
+and least(case when answered is null then due end,next_due,resolve_due)<now()
+order by least(case when answered is null then due end,next_due,resolve_due),id limit 250 for update skip locked)
+update tickets t set agent=supervisor,priority='urgent',updated=clock_timestamp(),escalated=clock_timestamp() from ready where t.id=ready.id`)
     ).rowCount;
   }
 }

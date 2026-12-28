@@ -4,7 +4,15 @@ import {
   ConflictException,
 } from "@nestjs/common";
 import { User, staff, permit, parse, Connection } from "../core";
-import { create, fields, message, score, Create } from "./tickets.dto";
+import {
+  queue,
+  cursor,
+  create,
+  patch,
+  message,
+  score,
+  Create,
+} from "./tickets.dto";
 import { TicketsRepository } from "./tickets.repository";
 const labels: Record<string, string> = {
   agent: "کارشناس",
@@ -27,6 +35,20 @@ export class Tickets {
   constructor(private repo: TicketsRepository) {}
   private authorize(u: User) {
     if (u.role !== "customer") permit(u, "tickets");
+  }
+  queue(u: User, data: unknown) {
+    this.authorize(u);
+    const input = parse(queue, data);
+    const parts = input.cursor?.split("|");
+    if (parts && parts.length !== 2) throw new BadRequestException();
+    const after = parts
+      ? parse(cursor, { time: parts[0], id: parts[1] })
+      : undefined;
+    return this.repo.queue(u, input, after);
+  }
+  active(u: User) {
+    this.authorize(u);
+    return this.repo.active(u);
   }
   list(u: User) {
     this.authorize(u);
@@ -103,10 +125,13 @@ export class Tickets {
   async update(u: User, key: number, data: unknown) {
     this.authorize(u);
     staff(u);
-    const change = parse(fields.partial().strict(), data);
+    const { version, ...change } = parse(patch, data);
+    if (!Object.keys(change).length) throw new BadRequestException();
     if (change.agent !== undefined) permit(u, "assign");
     return this.repo.transaction(async (db) => {
       const old = await this.repo.get(db, u, key, true);
+      if (version !== undefined && version !== old.version)
+        throw new ConflictException("تیکت تغییر کرده است. صفحه را تازه کنید.");
       const t = { ...old, ...change };
 
       if (

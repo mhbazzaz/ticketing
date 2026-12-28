@@ -4,7 +4,7 @@ This project implements workflows described on the public [DanaDesk overview](ht
 
 ## Test record
 
-Local builds passed for NestJS and Next.js. The suite ran on disposable PostgreSQL 17 and 19 installations, using Node.js 24 and headless Chromium. All 14 API/integration cases and 5 browser cases passed on each database version.
+Local builds passed for NestJS and Next.js. The suite ran on disposable PostgreSQL 17 databases, using Node.js 24 and headless Chromium. All 17 API/integration cases and 5 browser cases passed. The browser tests used the restricted Compose database role.
 
 - Account and access tests cover login, logout, session revocation, agent rights, single-use reset links and TOTP replay rejection.
 - Ticket tests cover tenant-local ownership, private attachments, deadlines, approval gates, business hours, holidays, escalation, rating, survey validation and reopening.
@@ -17,12 +17,13 @@ Run npm run load -w api with TEST_DATABASE_URL pointing at a disposable database
 
 | Workload | Requests | Parallel | Requests/s | p50 | p95 | p99 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Create ticket | 120 | 12 | 353 | 28 | 84 | 92 |
-| Read 120-ticket queue | 250 | 12 | 318 | 35 | 60 | 67 |
-| Read thread | 400 | 20 | 1080 | 17 | 30 | 38 |
-| Reply to a shared ticket | 100 | 10 | 410 | 18 | 51 | 67 |
+| Create ticket | 120 | 12 | 321 | 31 | 83 | 105 |
+| Read paged queue | 250 | 12 | 326 | 33 | 62 | 78 |
+| Read full 120-ticket queue | 250 | 12 | 274 | 41 | 70 | 88 |
+| Read thread | 400 | 20 | 1007 | 19 | 28 | 34 |
+| Reply to a shared ticket | 100 | 10 | 281 | 32 | 69 | 105 |
 
-All 870 measured requests succeeded and the shared thread retained all 100 replies. This sample excludes setup, authentication, and final verification. It does not establish production capacity. The queue still loads all visible records. Before large-scale rollout, test longer sustained traffic, many simultaneous live clients, large attachments, slow providers and database failover with representative data.
+All 1,120 measured requests succeeded and the shared thread retained all 100 replies. This sample excludes setup, authentication, and final verification. It does not establish production capacity. See [query plans and concurrency controls](performance.md) for the 50,000-row sample and operating limits. Before large-scale rollout, test longer sustained traffic, many simultaneous live clients, large attachments, slow providers and database failover with representative data.
 
 ## Boundaries
 

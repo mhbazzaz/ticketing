@@ -30,6 +30,7 @@ export type Payload = {
   recovery?: boolean;
 };
 export type Job = {
+  lease: string;
   id: string;
   kind: string;
   attempts: number;

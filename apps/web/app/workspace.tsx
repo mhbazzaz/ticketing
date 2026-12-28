@@ -1,18 +1,18 @@
 import { Report } from "./operations";
 import useSWR, { useSWRConfig } from "swr";
 import { useState } from "react";
-import type { Article, Rule, Ticket } from "@desk/contracts";
-import { api, Avatar, Credentials, values, fa, done, status } from "./common";
+import type { Article, Rule } from "@desk/contracts";
+import { api, Avatar, Credentials, values, fa, status } from "./common";
 import type { Props } from "./thread";
 export function Workspace({
   categories,
   services,
   page,
-  tickets,
+
   me,
   people,
   run,
-}: Props & { page: number; tickets: Ticket[] }) {
+}: Props & { page: number }) {
   const { mutate } = useSWRConfig();
   const { data: articles = [] } = useSWR<Article[]>(
     page === 1 ? "articles" : null,
@@ -24,40 +24,28 @@ export function Workspace({
   );
   const [q, set] = useState("");
   const admin = me.role === "admin";
-  const scores = tickets.flatMap((t) => (t.score ? [t.score] : []));
+  type Stats = {
+    total: number;
+    active: number;
+    late: number;
+    missed: number;
+    delayed: number;
+    satisfaction: number | null;
+    statuses?: Record<string, number>;
+    workload?: Record<string, number>;
+  };
+  const { data: stats } = useSWR<Stats>(
+    page === 3 ? "reports/dashboard" : null,
+    (k: string) => api<Stats>(k),
+    { refreshInterval: 60000 },
+  );
   const metrics = {
-    "کل تیکت‌ها": fa(tickets.length),
-    "در دست پیگیری": fa(tickets.filter((t) => !done(t)).length),
-    "عبور از مهلت پاسخ": fa(
-      tickets.filter(
-        (t) =>
-          Date.parse(t.due) <
-          (t.answered ? Date.parse(t.answered) : Date.now()),
-      ).length,
-    ),
-    "تأخیر در پاسخ بعدی": fa(
-      tickets.reduce(
-        (n, t) =>
-          n +
-          t.missed_replies +
-          Number(!!t.next_due && Date.parse(t.next_due) < Date.now()),
-        0,
-      ),
-    ),
-    "تأخیر در حل": fa(
-      tickets.filter(
-        (t) =>
-          t.resolve_due &&
-          Date.parse(t.resolve_due) <
-            (t.resolved_at ? Date.parse(t.resolved_at) : Date.now()),
-      ).length,
-    ),
-    "میانگین رضایت از ۵": scores.length
-      ? (scores.reduce((a, b) => a + b, 0) / scores.length).toLocaleString(
-          "fa-IR",
-          { maximumFractionDigits: 1 },
-        )
-      : "—",
+    "کل تیکت‌ها": stats ? fa(stats.total) : "…",
+    "در دست پیگیری": stats ? fa(stats.active) : "…",
+    "عبور از مهلت پاسخ": stats ? fa(stats.late) : "…",
+    "تأخیر در پاسخ بعدی": stats ? fa(stats.missed) : "…",
+    "تأخیر در حل": stats ? fa(stats.delayed) : "…",
+    "میانگین رضایت از ۵": stats?.satisfaction ? fa(stats.satisfaction) : "—",
   };
   const path =
     page === 1
@@ -89,11 +77,11 @@ export function Workspace({
           <Report />
           <h2>وضعیت تیکت‌ها</h2>
           {Object.entries(status).map(([k, v]) => {
-            const n = tickets.filter((t) => t.status === k).length;
+            const n = stats?.statuses?.[k] ?? 0;
             return (
               <div key={k} className="row">
                 {v}
-                <progress value={n} max={tickets.length || 1} />
+                <progress value={n} max={stats?.total || 1} />
                 {fa(n)}
               </div>
             );
@@ -104,12 +92,7 @@ export function Workspace({
             .map((p) => (
               <div className="row" key={p.id}>
                 {p.name}
-                <b>
-                  {fa(
-                    tickets.filter((t) => t.agent === p.id && !done(t)).length,
-                  )}{" "}
-                  تیکت فعال
-                </b>
+                <b>{fa(stats?.workload?.[p.id] ?? 0)} تیکت فعال</b>
               </div>
             ))}
         </>
@@ -151,6 +134,7 @@ export function Workspace({
                     );
                     form.reset();
                     await mutate(page === 2 ? "people" : path);
+                    if (page === 2) await mutate("people?scope=staff");
                   });
                 }}
               >

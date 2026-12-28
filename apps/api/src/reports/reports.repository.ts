@@ -4,6 +4,23 @@ import { Filter } from "./reports.dto";
 @Injectable()
 export class ReportsRepository {
   constructor(private db: Database) {}
+  async dashboard() {
+    return (
+      await this.db.query(`with totals as (
+select status,agent,count(*)::int n,
+count(*) filter(where coalesce(answered,now())>due) as late,
+sum(missed_replies+case when next_due<now() then 1 else 0 end) as missed,
+count(*) filter(where coalesce(resolved_at,now())>resolve_due) as delayed,
+sum(score) score,count(score) votes from tickets group by status,agent)
+select coalesce(sum(n),0)::int total,
+coalesce(sum(n) filter(where status not in ('resolved','closed')),0)::int active,
+coalesce(sum(late),0)::int late,coalesce(sum(missed),0)::int missed,
+coalesce(sum(delayed),0)::int delayed,round(sum(score)/nullif(sum(votes),0),1)::float satisfaction,
+(select jsonb_object_agg(status,amount) from (select status,sum(n) amount from totals group by status) s) statuses,
+(select jsonb_object_agg(agent,amount) from (select agent,sum(n) amount from totals where agent is not null and status not in ('resolved','closed') group by agent) a) workload
+from totals`)
+    ).rows[0];
+  }
   async summarize(f: Filter) {
     const group = {
       day: "to_char(t.created at time zone 'Asia/Tehran','YYYY-MM-DD')",

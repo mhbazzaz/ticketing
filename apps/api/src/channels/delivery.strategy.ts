@@ -8,7 +8,11 @@ export class MailStrategy implements DeliveryStrategy {
   async send({ id, payload: p }: Job) {
     const { SMTP_URL, MAIL_FROM } = process.env;
     if (!SMTP_URL || !MAIL_FROM) throw Error("Mail unavailable");
-    await createTransport(SMTP_URL).sendMail({
+    const transport = new URL(SMTP_URL);
+    transport.searchParams.set("connectionTimeout", "10000");
+    transport.searchParams.set("greetingTimeout", "10000");
+    transport.searchParams.set("socketTimeout", "30000");
+    await createTransport(transport.toString()).sendMail({
       from: MAIL_FROM,
       to: p.to,
       subject: p.subject,

@@ -7,6 +7,7 @@ export type User = {
   mfa_enabled?: boolean;
 };
 export type Ticket = {
+  version: number;
   id: number;
   subject: string;
   customer: string;
@@ -52,3 +53,5 @@ export type Rule = {
   calendar: boolean;
 };
 export type Service = { category: string; description: string; field: string };
+
+export type TicketPage = { items: Ticket[]; next: string | null };

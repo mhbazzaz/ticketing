@@ -24,7 +24,7 @@ import {
   MessageCircle,
   Library,
 } from "lucide-react";
-import type { User, Ticket, Service } from "@desk/contracts";
+import type { User, TicketPage, Service } from "@desk/contracts";
 import {
   Logo,
   Avatar,
@@ -36,8 +36,6 @@ import {
   status,
   priorities,
   Options,
-  done,
-  overdue,
   categories as defaults,
 } from "./common";
 import { Create, Thread } from "./thread";
@@ -117,21 +115,6 @@ export default function Home() {
 function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
   const agent = me.role !== "customer";
   const canRead = me.role !== "agent" || !!me.permissions?.includes("tickets");
-  const {
-    data: tickets = [],
-    mutate: refresh,
-    error,
-  } = useSWR<Ticket[]>(
-    canRead ? "tickets" : null,
-    (k: string) => api<Ticket[]>(k),
-    {
-      refreshInterval: 60000,
-    },
-  );
-  const { data: people = [] } = useSWR<User[]>(
-    agent ? "people" : null,
-    (k: string) => api<User[]>(k),
-  );
   const [page, go] = useState(canRead ? 0 : 1),
     [query, search] = useState(""),
     [filter, choose] = useState(0),
@@ -141,22 +124,48 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
     [priority, setP] = useState(""),
     [state, setS] = useState(""),
     [filters, expand] = useState(false);
+  const { data: people = [] } = useSWR<User[]>(
+    agent ? (modal || page === 2 ? "people" : "people?scope=staff") : null,
+    (k: string) => api<User[]>(k),
+  );
   const tabs = agent
     ? ["همه", "من", "بدون مسئول", "معوق"]
     : ["همه", "فعال", "پایان‌یافته"];
-  const rows = tickets.filter(
-    (t) =>
-      (!priority || t.priority === priority) &&
-      (!state || state === t.status) &&
-      [t.customer, t.subject, t.category, String(t.id), fa(t.id)]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()) &&
-      (!filter ||
-        (agent
-          ? [true, t.agent === me.id, !t.agent, overdue(t)][filter]
-          : done(t) === (filter === 2))),
+  const [history, setHistory] = useState<string[]>([]);
+  const [term, setTerm] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setTerm(query.trim());
+      setHistory([]);
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const params = new URLSearchParams({
+    view: (agent
+      ? ["all", "mine", "unassigned", "overdue"]
+      : ["all", "active", "finished"])[filter],
+    q: term,
+  });
+  if (priority) params.set("priority", priority);
+  if (state) params.set("status", state);
+  if (history.length) params.set("cursor", history.at(-1)!);
+  const {
+    data: queue,
+    mutate: reload,
+    error,
+    isLoading,
+  } = useSWR<TicketPage>(
+    canRead && page === 0 ? "tickets/queue?" + params : null,
+    (k: string) => api<TicketPage>(k),
+    { refreshInterval: 60000 },
   );
+  const rows = queue?.items ?? [];
+  const { data: active, mutate: refreshCount } = useSWR<{ count: number }>(
+    canRead ? "tickets/active-count" : null,
+    (k: string) => api<{ count: number }>(k),
+    { refreshInterval: 60000 },
+  );
+  const refresh = () => Promise.all([reload(), refreshCount()]);
   const { mutate: revalidate } = useSWRConfig();
   const [pin, setPin] = useState(0);
   const selected = rows.find((t) => t.id === (key || pin)) || rows[0];
@@ -164,23 +173,31 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
     if (selected) setPin(selected.id);
   }, [selected?.id]);
 
+  const current = useRef(selected?.id);
+  current.current = selected?.id;
   useEffect(() => {
-    if (!canRead) return;
+    if (!canRead || page !== 0) return;
     const stream = new EventSource("/api/live");
     let wake: ReturnType<typeof setTimeout> | undefined;
+    let changed = false;
     stream.onmessage = (e) => {
-      if (e.data === "refresh" && !wake)
+      if (e.data === "ping") return;
+      changed ||= Number(e.data) === current.current;
+      if (!wake)
         wake = setTimeout(() => {
           wake = undefined;
-          void refresh();
-          if (selected?.id) void revalidate("tickets/" + selected.id);
-        }, 120);
+          void reload();
+          void refreshCount();
+          if (changed && current.current)
+            void revalidate("tickets/" + current.current);
+          changed = false;
+        }, 200);
     };
     return () => {
       stream.close();
       clearTimeout(wake);
     };
-  }, [selected?.id, revalidate, refresh, canRead]);
+  }, [canRead, page, revalidate, reload, refreshCount]);
   const { data: services = [] } = useSWR<Service[]>("services", (k: string) =>
     api<Service[]>(k),
   );
@@ -190,6 +207,8 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
   const props = { me, people, refresh, run, categories, services };
   function navigate(index: number) {
     go(index);
+    setHistory([]);
+    setTerm("");
     toggle(false);
     pick(0);
     search("");
@@ -238,9 +257,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                 >
                   <Icon />
                   {title}
-                  {i === 0 && (
-                    <b>{fa(tickets.filter((t) => !done(t)).length)}</b>
-                  )}
+                  {i === 0 && <b>{fa(active?.count ?? 0)}</b>}
                 </button>
               )
             );
@@ -295,7 +312,14 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                 month: "long",
               })}
             </time>
-            <button aria-label="تازه‌سازی" onClick={() => refresh()}>
+            <button
+              aria-label="تازه‌سازی"
+              onClick={() => {
+                void refresh();
+                if (page === 3) void revalidate("reports/dashboard");
+                if (selected) void revalidate("tickets/" + selected.id);
+              }}
+            >
               <RefreshCw />
             </button>
           </div>
@@ -327,7 +351,10 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                     <select
                       aria-label="فیلتر اولویت"
                       value={priority}
-                      onChange={(e) => setP(e.target.value)}
+                      onChange={(e) => {
+                        setHistory([]);
+                        setP(e.target.value);
+                      }}
                     >
                       <option value="">همه اولویت‌ها</option>
                       <Options map={priorities} />
@@ -335,7 +362,10 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                     <select
                       aria-label="فیلتر وضعیت"
                       value={state}
-                      onChange={(e) => setS(e.target.value)}
+                      onChange={(e) => {
+                        setHistory([]);
+                        setS(e.target.value);
+                      }}
                     >
                       <option value="">همه وضعیت‌ها</option>
                       <Options map={status} />
@@ -347,7 +377,10 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                     <button
                       key={tab}
                       className={filter === i ? "active" : ""}
-                      onClick={() => choose(i)}
+                      onClick={() => {
+                        setHistory([]);
+                        choose(i);
+                      }}
                     >
                       {tab}
                     </button>
@@ -387,10 +420,39 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                 ))}
                 {!rows.length && (
                   <p className="empty">
-                    {error ? "خطا در دریافت تیکت‌ها" : "تیکتی پیدا نشد"}
+                    {isLoading
+                      ? "در حال دریافت…"
+                      : error
+                        ? "خطا در دریافت تیکت‌ها"
+                        : "تیکتی پیدا نشد"}
                   </p>
                 )}
               </div>
+              {(queue?.next || history.length > 0) && (
+                <div className="row pager">
+                  <button
+                    disabled={!history.length}
+                    onClick={() => {
+                      pick(0);
+                      setHistory(history.slice(0, -1));
+                    }}
+                  >
+                    قبلی
+                  </button>
+                  <small>صفحه {fa(history.length + 1)}</small>
+                  <button
+                    disabled={!queue?.next}
+                    onClick={() => {
+                      if (queue?.next) {
+                        pick(0);
+                        setHistory([...history, queue.next]);
+                      }
+                    }}
+                  >
+                    بعدی
+                  </button>
+                </div>
+              )}
             </section>
             {selected ? (
               <Thread
@@ -415,7 +477,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
         ) : page === 6 ? (
           <Automation {...props} />
         ) : (
-          <Workspace key={page} {...props} tickets={tickets} page={page} />
+          <Workspace key={page} {...props} page={page} />
         )}
       </div>
       {modal && (

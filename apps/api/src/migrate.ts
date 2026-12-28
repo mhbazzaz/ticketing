@@ -1,0 +1,40 @@
+import "reflect-metadata";
+import { Database } from "./core";
+import { z } from "zod";
+
+// This entry point only runs in the short-lived Compose migration container.
+async function migrate() {
+  const password = z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{24,96}$/)
+    .parse(process.env.APP_DB_PASSWORD);
+  const pool = new Database();
+  try {
+    await pool.migrate();
+    await pool.transaction(async (db) => {
+      await db.query("select pg_advisory_xact_lock(716812)");
+      const exists = (
+        await db.query("select 1 from pg_roles where rolname='desk_runtime'")
+      ).rowCount;
+      const verb = exists ? "ALTER" : "CREATE";
+      const sql = (
+        await db.query(
+          "select format('%s ROLE desk_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD %L', $1::text,$2::text) as ddl",
+          [verb, password],
+        )
+      ).rows[0].ddl;
+      await db.query(sql);
+      await db.query(`grant usage on schema public to desk_runtime;
+ grant select,insert,update,delete on users,sessions,tickets,messages,articles,rules,services,holidays,flows,surveys,answers,intake,destinations,outbox to desk_runtime;
+ grant usage on all sequences in schema public to desk_runtime`);
+    });
+  } finally {
+    await pool.end();
+  }
+}
+migrate().catch(() => {
+  console.error(
+    "Database initialization failed. Verify role permissions, migration state and configuration.",
+  );
+  process.exitCode = 1;
+});

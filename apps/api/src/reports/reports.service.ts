@@ -5,6 +5,10 @@ import { ReportsRepository } from "./reports.repository";
 @Injectable()
 export class ReportsService {
   constructor(private repo: ReportsRepository) {}
+  dashboard(u: User) {
+    permit(u, "reports");
+    return this.repo.dashboard();
+  }
   summary(u: User, data: unknown) {
     permit(u, "reports");
     return this.repo.summarize(parse(filter, data));

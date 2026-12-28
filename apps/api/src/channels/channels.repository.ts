@@ -61,15 +61,15 @@ where owner=$1 and channel=$2 and address=$3 and ((channel='email' and id=$4) or
   async claim(): Promise<Job | undefined> {
     return (
       await this.db
-        .query(`update outbox set attempts=attempts+1,available=now()+interval '2 minutes'
+        .query(`update outbox set lease=gen_random_uuid(),attempts=attempts+1,available=now()+interval '2 minutes'
 where id=(select id from outbox where sent is null and not failed and available<=now() order by available,id for update skip locked limit 1) returning *`)
     ).rows[0];
   }
   async finish(j: Job, success: boolean) {
     await this.db.query(
-      `update outbox set sent=case when $2 then now() end,failed=not $2 and attempts>=6,
-available=now()+make_interval(secs=>least(3600,power(3,attempts)::int)),payload=case when $2 or (attempts>=6 and payload?'recovery') then '{}'::jsonb else payload end where id=$1 and attempts=$3`,
-      [j.id, success, j.attempts],
+      `update outbox set lease=null,sent=case when $2 then now() end,failed=not $2 and attempts>=6,
+available=now()+make_interval(secs=>least(3600,power(3,attempts)::int)),payload=case when $2 or (attempts>=6 and payload?'recovery') then '{}'::jsonb else payload end where id=$1 and lease=$3::uuid and sent is null`,
+      [j.id, success, j.lease],
     );
   }
   async jobs() {

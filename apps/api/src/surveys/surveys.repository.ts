@@ -53,7 +53,7 @@ export class SurveysRepository {
     return one<{ ticket: number }>(
       this.db,
       `insert into answers(survey,ticket,answers)
-select $1,t.id,$4 from tickets t join surveys s on s.id=$1 where t.id=$2 and owner=$3 and status in ('closed','resolved') and active on conflict do nothing returning ticket`,
+select $1,t.id,$4 from tickets t join surveys s on s.id=$1 where t.id=$2 and owner=$3 and status in ('closed','resolved') and active for share of s,t on conflict do nothing returning ticket`,
       [id, ticket, uid, JSON.stringify(answers)],
     );
   }

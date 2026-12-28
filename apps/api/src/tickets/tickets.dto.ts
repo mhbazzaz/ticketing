@@ -7,6 +7,10 @@ export const fields = z.object({
   agent: id.nullable(),
   category: title,
 });
+export const patch = fields
+  .partial()
+  .extend({ version: id.optional() })
+  .strict();
 export const message = z.object({
   body,
   internal: z.boolean().default(false),
@@ -24,3 +28,18 @@ export const create = message.omit({ internal: true }).extend({
 export const score = z.object({ score: id.max(5) });
 export type Message = z.infer<typeof message>;
 export type Create = z.infer<typeof create>;
+export const queue = z.object({
+  take: z.coerce.number().int().min(1).max(100).default(50),
+  cursor: z.string().max(64).optional(),
+  q: z.string().trim().max(180).default(""),
+  status: fields.shape.status.optional(),
+  priority: priority.optional(),
+  view: z
+    .enum(["all", "mine", "unassigned", "overdue", "active", "finished"])
+    .default("all"),
+});
+export const cursor = z.object({
+  time: z.iso.datetime(),
+  id: z.coerce.number().int().positive().max(2147483647),
+});
+export type Queue = z.infer<typeof queue>;

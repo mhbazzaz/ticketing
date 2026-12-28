@@ -4,6 +4,9 @@ import { ReportsService } from "./reports.service";
 @Controller("reports")
 export class ReportsController {
   constructor(private service: ReportsService) {}
+  @Get("dashboard") dashboard(@Current() u: User) {
+    return this.service.dashboard(u);
+  }
   @Get() summary(@Current() u: User, @Query() data: unknown) {
     return this.service.summary(u, data);
   }

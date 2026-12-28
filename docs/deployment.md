@@ -1,6 +1,6 @@
 # Preparing a deployment
 
-The production Compose file is separate from local development. Use a new project name and a private environment file outside this checkout. Set POSTGRES_PASSWORD to a random URL-safe value, ADMIN_EMAIL to the initial operator, ADMIN_PASSWORD to a unique 10–72 byte password and PUBLIC_URL to the external HTTPS origin with no trailing slash. Admin bootstrapping only inserts new accounts. Editing the password variable does not rotate an existing account.
+The production Compose file is separate from local development. Use a new project name and a private environment file outside this checkout. Set POSTGRES_PASSWORD to a random URL-safe value, APP_DB_PASSWORD to a separate random 48-character hexadecimal value, ADMIN_EMAIL to the initial operator, ADMIN_PASSWORD to a unique 10–72 byte password and PUBLIC_URL to the external HTTPS origin with no trailing slash. Admin bootstrapping only inserts new accounts. Editing the password variable does not rotate an existing account.
 
 ## Offline checks
 
@@ -11,13 +11,13 @@ docker compose --env-file /secure/desk.env -p rasa -f compose.production.yaml bu
 
 The API and database have no published host ports. Web binds to localhost port 3000. Before enabling access, configure HTTPS at a reverse proxy, disable buffering for /api/live and allow long-lived HTTP responses. Configure forwarding headers at a trusted edge and set TRUST_PROXY_HOPS to the verified hop count. The default of zero groups requests from the same proxy under one IP limit. Check /api/health for database availability.
 
-Keep the test and production databases separate. Back up the database and verify restoration before upgrading. The API applies schema.sql and migrations/002.sql once at startup. Use a dedicated database account with limited privileges for an operating installation. The Compose example uses the bootstrap PostgreSQL account. Protect database storage and backups because they contain attachments, authenticator keys and pending mail content.
+Keep the test and production databases separate. Back up the database and verify restoration before upgrading. The Compose migration job applies schema.sql, migrations/002.sql and migrations/003.sql under an advisory lock. The API connects as desk_runtime with table and sequence permissions. Use a dedicated PostgreSQL cluster for each deployment because the runtime role is cluster-wide. Schedule upgrades in a maintenance window because index creation can block writes. Protect database storage and backups because they contain attachments, authenticator keys and pending mail content.
 
 The verification pipeline runs builds, PostgreSQL tests, a local workload and Chromium tests. It builds both Docker targets. A manually started workflow also packages the images as a short-lived artifact. There is no automatic rollout, registry publication or live provider setup.
 
 ## Provider configuration
 
-Keep credentials out of source control. OUTBOX_ENABLED defaults to false. Inspect existing jobs before enabling the worker because it will process previously queued messages. Use isolated accounts for staging.
+Keep credentials out of source control. Production OUTBOX_ENABLED defaults to false. Local Compose turns it on with Mailpit as its SMTP destination. Inspect existing jobs before enabling the worker because it will process previously queued messages. Use isolated accounts for staging.
 
 | Setting | Use |
 | --- | --- |

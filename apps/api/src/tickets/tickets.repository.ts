@@ -1,12 +1,67 @@
 import { Injectable } from "@nestjs/common";
 import { Database, Connection, one, User } from "../core";
 import type { Ticket } from "@desk/contracts";
-import { Message, Create } from "./tickets.dto";
+import { Queue, Message, Create } from "./tickets.dto";
 const select =
   "select t.*,u.name customer from tickets t join users u on u.id=t.owner";
 @Injectable()
 export class TicketsRepository {
   constructor(private db: Database) {}
+  async queue(u: User, input: Queue, after?: { time: string; id: number }) {
+    const values: unknown[] = [];
+    const bind = (v: unknown) => {
+      values.push(v);
+      return "$" + values.length;
+    };
+    const clauses = ["true"];
+    if (u.role === "customer") clauses.push("t.owner=" + bind(u.id));
+    if (input.status) clauses.push("t.status=" + bind(input.status));
+    if (input.priority) clauses.push("t.priority=" + bind(input.priority));
+    if (input.view === "mine") clauses.push("t.agent=" + bind(u.id));
+    if (input.view === "unassigned") clauses.push("t.agent is null");
+    if (input.view === "active" || input.view === "overdue")
+      clauses.push("status not in ('resolved','closed')");
+    if (input.view === "finished")
+      clauses.push("status in ('resolved','closed')");
+    if (input.view === "overdue")
+      clauses.push(
+        "least(case when answered is null then due end,next_due,resolve_due)<statement_timestamp()",
+      );
+    if (input.q) {
+      const term = bind(
+        input.q
+          .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776))
+          .replaceAll("٬", ""),
+      );
+      clauses.push(
+        `(strpos(lower(t.subject),lower(${term}))>0 or strpos(lower(u.name),lower(${term}))>0 or strpos(lower(category),lower(${term}))>0 or strpos(t.id::text,${term})>0)`,
+      );
+    }
+    if (after)
+      clauses.push(
+        "(updated,t.id)<(" +
+          bind(after.time) +
+          "::timestamptz," +
+          bind(after.id) +
+          ")",
+      );
+    const { rows } = await this.db.query<Ticket & { stamp: string }>(
+      `select t.*,u.name customer,to_char(updated at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') stamp from tickets t join users u on u.id=t.owner where ${clauses.join(" and ")} order by updated desc,t.id desc limit ${bind(input.take + 1)}`,
+      values,
+    );
+    const last = rows[input.take - 1];
+    return {
+      items: rows.slice(0, input.take).map(({ stamp, ...item }) => item),
+      next: rows.length > input.take ? last.stamp + "|" + last.id : null,
+    };
+  }
+  active(u: User) {
+    return one<{ count: number }>(
+      this.db,
+      "select count(*)::int as count from tickets where status not in ('resolved','closed') and ($1::int is null or owner=$1)",
+      [u.role === "customer" ? u.id : null],
+    );
+  }
   async list(u: User) {
     return (
       await this.db.query(
@@ -43,22 +98,20 @@ export class TicketsRepository {
     return this.db.transaction(fn);
   }
   async detail(u: User, key: number) {
-    const ticket = await this.get(this.db, u, key);
-    const messages = (
-      await this.db.query(
-        "select m.id,name,author,body,created,internal,filename from messages m join users u on u.id=author where ticket=$1 and (not internal or $2) order by m.id",
-        [key, u.role !== "customer"],
-      )
-    ).rows;
-    return { ticket, messages };
+    return one<{ ticket: Ticket; messages: unknown[] }>(
+      this.db,
+      `select to_jsonb(t)||jsonb_build_object('customer',u.name) ticket,
+coalesce((select jsonb_agg(jsonb_build_object('id',m.id,'name',a.name,'author',m.author,'body',m.body,'created',m.created,'internal',m.internal,'filename',m.filename) order by m.id)
+from messages m join users a on a.id=m.author where m.ticket=t.id and (not internal or $2::int is null)),'[]'::jsonb) messages
+from tickets t join users u on u.id=t.owner where t.id=$1 and ($2::int is null or t.owner=$2)`,
+      [key, u.role === "customer" ? u.id : null],
+    );
   }
-
   async download(u: User, key: number, mid: number) {
-    await this.get(this.db, u, key);
     const file = await one<{ attachment: Buffer; filename: string }>(
       this.db,
-      "select attachment,filename from messages where ticket=$1 and id=$2 and attachment is not null and (not internal or $3)",
-      [key, mid, u.role !== "customer"],
+      "select attachment,filename from messages m join tickets t on t.id=m.ticket where ticket=$1 and m.id=$2 and attachment is not null and ($3::int is null or (t.owner=$3 and not internal))",
+      [key, mid, u.role === "customer" ? u.id : null],
     );
 
     return file;
@@ -109,11 +162,11 @@ from (select 1) a left join rules r on r.category=$2 returning id`,
   }
   async onReply(db: Connection, key: number, customer: boolean) {
     await db.query(
-      `update tickets set updated=now(),status=case when $2 then 'open' else 'waiting' end,score=null,
+      `update tickets set updated=statement_timestamp(),status=case when $2 then 'open' else 'waiting' end,score=null,
 resolved_at=null,
-next_due=case when $2 and answered is not null then coalesce(next_due,deadline(now(),followup,calendar)) end,
-missed_replies=missed_replies+case when not $2 and next_due<now() then 1 else 0 end,
-answered=case when $2 then answered else coalesce(answered,now()) end where id=$1`,
+next_due=case when $2 and answered is not null then coalesce(next_due,deadline(statement_timestamp(),followup,calendar)) end,
+missed_replies=missed_replies+case when not $2 and next_due<statement_timestamp() then 1 else 0 end,
+answered=case when $2 then answered else coalesce(answered,statement_timestamp()) end where id=$1`,
       [key, customer],
     );
   }
@@ -130,8 +183,8 @@ answered=case when $2 then answered else coalesce(answered,now()) end where id=$
         )
       : null;
     await db.query(
-      `update tickets set status=$2,priority=$3,agent=$4,category=$5,updated=now(),
-resolved_at=case when $2 in ('resolved','closed') then coalesce(resolved_at,now()) end,
+      `update tickets set status=$2,priority=$3,agent=$4,category=$5,updated=statement_timestamp(),
+resolved_at=case when $2 in ('resolved','closed') then coalesce(resolved_at,statement_timestamp()) end,
 score=case when $2 in ('resolved','closed') then score end where id=$1`,
       [key, t.status, t.priority, t.agent, t.category],
     );

@@ -13,6 +13,7 @@
         "ADMIN_EMAIL",
         "DEMO_PASSWORD",
         "COOKIE_SECURE",
+        "DB_POOL_SIZE",
         "PUBLIC_URL",
         "TWILIO_*",
         "DESK_PHONE",

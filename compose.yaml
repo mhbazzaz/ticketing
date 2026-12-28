@@ -1,10 +1,63 @@
 services:
   db:
     image: postgres:17-alpine
+    restart: unless-stopped
+    ports: ["127.0.0.1:${LOCAL_DB_PORT:-5432}:5432"]
+    volumes: [data:/var/lib/postgresql/data]
     environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: desk
-    ports: ["127.0.0.1:5432:5432"]
-    volumes: ["data:/var/lib/postgresql/data"]
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?use a random URL-safe password}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "desk"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  mail:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports: ["127.0.0.1:8025:8025"]
+  migrate:
+    build: {context: ., target: api}
+    command: ["node", "apps/api/dist/migrate.js"]
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/desk
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set a random 48 character hex value}
+  api:
+    build: {context: ., target: api}
+    restart: unless-stopped
+    depends_on:
+      mail: {condition: service_started}
+      migrate: {condition: service_completed_successfully}
+    environment:
+      DATABASE_URL: postgres://desk_runtime:${APP_DB_PASSWORD}@db:5432/desk
+      MIGRATED_EXTERNALLY: "true"
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-12}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@desk.test}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD}
+      PUBLIC_URL: http://127.0.0.1:3000
+      COOKIE_SECURE: "false"
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-0}
+      OUTBOX_ENABLED: "true"
+      SMTP_URL: smtp://mail:1025
+      MAIL_FROM: support@desk.test
+      INBOUND_EMAIL_TOKEN: ${INBOUND_EMAIL_TOKEN:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 4s
+      retries: 5
+  web:
+    build: {context: ., target: web}
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    ports: ["127.0.0.1:3000:3000"]
 volumes:
   data:

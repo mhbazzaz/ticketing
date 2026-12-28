@@ -94,7 +94,10 @@ export function Security({
                     );
                     run(async () => {
                       await api("agents/" + p.id + "/access", { permissions });
-                      await mutate("people");
+                      await Promise.all([
+                        mutate("people"),
+                        mutate("people?scope=staff"),
+                      ]);
                       mark(p.id);
                     });
                   }}

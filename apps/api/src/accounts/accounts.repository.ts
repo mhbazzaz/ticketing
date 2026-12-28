@@ -35,10 +35,11 @@ export class AccountsRepository {
       )
     ).rows[0];
   }
-  async people() {
+  async people(staffOnly: boolean) {
     return (
       await this.db.query(
-        "select id,name,email,role,permissions from users order by name",
+        "select id,name,email,role,permissions from users where not $1::boolean or role!='customer' order by name,id",
+        [staffOnly],
       )
     ).rows;
   }
@@ -57,7 +58,9 @@ export class AccountsRepository {
     step: number | null,
   ) {
     return this.db.transaction(async (db) => {
-      await db.query("delete from sessions where expires<=now()");
+      await db.query(
+        "delete from sessions where token in (select token from sessions where expires<=now() order by expires limit 100 for update skip locked)",
+      );
       const ok = await db.query(
         "update users set last_step=$4 where id=$1 and password=$2 and mfa is not distinct from $3 and ($4::bigint is null or last_step is null or last_step<$4)",
         [id, hash, mfa, step],
@@ -73,10 +76,11 @@ export class AccountsRepository {
   async end(token: string) {
     await this.db.query("delete from sessions where token=$1", [token]);
   }
-  async enroll(id: number, key: string) {
-    await this.db.query(
-      "update users set pending=$2 where id=$1 and mfa is null",
-      [id, key],
+  async enroll(id: number, key: string, password: string) {
+    return one<{ id: number }>(
+      this.db,
+      "update users set pending=$2 where id=$1 and mfa is null and password=$3 returning id",
+      [id, key, password],
     );
   }
   async configure(id: number, key: string, enabled: boolean, step: number) {

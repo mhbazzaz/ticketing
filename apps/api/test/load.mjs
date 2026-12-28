@@ -83,6 +83,9 @@ try {
     ),
   );
   assert.equal(new Set(keys).size, 120);
+  await benchmark("paged queue", 250, 12, async () =>
+    assert.equal((await request("tickets/queue")).items.length, 50),
+  );
   await benchmark("queue", 250, 12, async () =>
     assert.equal((await request("tickets")).length, 120),
   );

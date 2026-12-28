@@ -66,9 +66,9 @@ export class AccountsService {
     if (!r) throw new ConflictException();
     return r;
   }
-  people(u: User) {
+  people(u: User, staffOnly: boolean) {
     staff(u);
-    return this.repo.people();
+    return this.repo.people(staffOnly);
   }
   access(u: User, id: number, data: unknown) {
     staff(u, true);
@@ -80,7 +80,7 @@ export class AccountsService {
     if (account.mfa || !(await compare(password, account.password)))
       throw new BadRequestException();
     const secret = new Secret({ size: 20 }).base32;
-    await this.repo.enroll(u.id, secret);
+    await this.repo.enroll(u.id, secret, account.password);
     return { secret };
   }
   async configure(u: User, data: unknown) {

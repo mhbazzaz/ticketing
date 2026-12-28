@@ -442,3 +442,96 @@ test("SMTP strategy delivers through local server, clears payload and retries fa
     smtp.close();
   }
 });
+test("stable cursors, filters and dashboard cover the entire queue", async () => {
+  const owner = (await request("admin", key)).ticket.owner;
+  const marker = randomUUID();
+  await db.query(
+    "insert into tickets(subject,owner,category,priority,due,updated) select $1||n,$2,'سایر','normal',now(),now() from generate_series(1,110)n",
+    [marker, owner],
+  );
+  const path =
+    "tickets/queue?q=" + marker + "&priority=normal&status=open&take=50";
+  const ids = new Set();
+  let cursor = "";
+  for (const size of [50, 50, 10]) {
+    const page = await request(
+      "admin",
+      path + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
+    );
+    assert.equal(page.items.length, size);
+    page.items.forEach((t) => ids.add(t.id));
+    cursor = page.next;
+  }
+  assert.equal(cursor, null);
+  assert.equal(ids.size, 110);
+  await request("admin", "tickets/queue?take=101", undefined, 400);
+  await request("admin", "tickets/queue?cursor=invalid", undefined, 400);
+  const stats = await request("admin", "reports/dashboard");
+  assert.equal(
+    stats.total,
+    Number((await db.query("select count(*) from tickets")).rows[0].count),
+  );
+  assert.ok(stats.active >= 110);
+});
+test("two changes to one ticket version commit once", async () => {
+  const { ticket } = await request("admin", key);
+  const result = await Promise.all(
+    ["normal", "high"].map((priority) =>
+      fetch(base + key, {
+        method: "PATCH",
+        headers: {
+          cookie: cookies.admin,
+          "x-desk": "1",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ priority, version: ticket.version }),
+      }),
+    ),
+  );
+  assert.deepEqual(result.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(
+    (await request("admin", key)).ticket.version,
+    ticket.version + 1,
+  );
+});
+test("outbox workers skip locked jobs and stale completion cannot overwrite a newer claim", async () => {
+  const c = await db.connect();
+  const d = await db.connect();
+  try {
+    const ids = (
+      await db.query(
+        "insert into outbox(kind,payload,available) values ('email','{}','-infinity'),('email','{}','-infinity') returning id",
+      )
+    ).rows.map((r) => r.id);
+    await c.query("begin");
+    await d.query("begin");
+    const a = new ChannelsRepository(c),
+      b = new ChannelsRepository(d);
+    const first = await a.claim(),
+      second = await b.claim();
+    assert.deepEqual([first.id, second.id], ids);
+    await c.query("update outbox set available='-infinity' where id=$1", [
+      first.id,
+    ]);
+    const again = await a.claim();
+    await a.finish(first, true);
+    assert.equal(
+      (await c.query("select sent from outbox where id=$1", [first.id])).rows[0]
+        .sent,
+      null,
+    );
+    await a.finish(again, true);
+    assert.ok(
+      (await c.query("select sent from outbox where id=$1", [first.id])).rows[0]
+        .sent,
+    );
+    await c.query("rollback");
+    await d.query("rollback");
+    await db.query("delete from outbox where id=any($1::bigint[])", [ids]);
+  } finally {
+    await c.query("rollback");
+    await d.query("rollback");
+    c.release();
+    d.release();
+  }
+});

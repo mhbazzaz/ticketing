@@ -703,3 +703,11 @@ th {
 .chat .compose textarea {
   min-height: 52px;
 }
+.pager {
+  padding: 8px 16px;
+  border-top: 1px solid var(--edge);
+  margin-top: auto;
+}
+.pager button {
+  color: var(--green);
+}

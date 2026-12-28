@@ -6,13 +6,20 @@ export async function seed(db: Database, tickets: Tickets) {
   if (password) {
     if (password.length < 10 || Buffer.byteLength(password) > 72)
       throw Error("Invalid ADMIN_PASSWORD");
-    await db.query(
-      "insert into users(name,email,password,role) values('سارا کریمی',$1,$2,'admin') on conflict do nothing",
-      [
-        (process.env.ADMIN_EMAIL || "admin@desk.test").toLowerCase(),
-        await hash(password, 12),
-      ],
-    );
+    if (
+      !(
+        await db.query("select id from users where email=$1", [
+          (process.env.ADMIN_EMAIL || "admin@desk.test").toLowerCase(),
+        ])
+      ).rowCount
+    )
+      await db.query(
+        "insert into users(name,email,password,role) values('سارا کریمی',$1,$2,'admin') on conflict do nothing",
+        [
+          (process.env.ADMIN_EMAIL || "admin@desk.test").toLowerCase(),
+          await hash(password, 12),
+        ],
+      );
   }
   if (
     process.env.DEMO_PASSWORD &&

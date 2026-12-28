@@ -33,18 +33,24 @@ async function bootstrap() {
       .getHttpAdapter()
       .getInstance()
       .set("trust proxy", Number(process.env.TRUST_PROXY_HOPS));
+  app.getHttpAdapter().getInstance().disable("x-powered-by");
   app.use(
     cookieParser(),
     urlencoded({ extended: false, limit: "100kb" }),
     json({ limit: "3mb" }),
     (_req: Request, res: Response, next: NextFunction) => {
-      res.set("Cache-Control", "no-store");
+      res.set({
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "X-Frame-Options": "DENY",
+      });
       next();
     },
   );
   app.enableShutdownHooks();
   const db = app.get(Database);
-  await db.migrate();
+  if (process.env.MIGRATED_EXTERNALLY !== "true") await db.migrate();
   await seed(db, app.get(Tickets));
   await app.listen(
     Number(process.env.PORT || 4000),

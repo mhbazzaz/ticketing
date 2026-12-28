@@ -44,7 +44,19 @@ export async function one<T>(
 export class Database extends Pool {
   constructor() {
     if (!process.env.DATABASE_URL) throw Error("DATABASE_URL required");
-    super({ connectionString: process.env.DATABASE_URL });
+    super({
+      connectionString: process.env.DATABASE_URL,
+      max: z.coerce
+        .number()
+        .int()
+        .min(2)
+        .max(100)
+        .default(12)
+        .parse(process.env.DB_POOL_SIZE),
+      connectionTimeoutMillis: 5000,
+      idle_in_transaction_session_timeout: 30000,
+    });
+    this.on("error", () => console.error("Idle database connection closed"));
   }
   async migrate() {
     await this.transaction(async (db) => {
@@ -52,7 +64,11 @@ export class Database extends Pool {
       await db.query(
         "create table if not exists migrations(version text primary key,applied timestamptz default now())",
       );
-      for (const file of ["schema.sql", "migrations/002.sql"]) {
+      for (const file of [
+        "schema.sql",
+        "migrations/002.sql",
+        "migrations/003.sql",
+      ]) {
         const applied = await db.query(
           "insert into migrations(version) values($1) on conflict do nothing returning version",
           [file],
@@ -66,6 +82,7 @@ export class Database extends Pool {
     const db = await this.connect();
     try {
       await db.query("begin");
+      await db.query("set local lock_timeout='5s'");
       const value = await fn(db);
       await db.query("commit");
       return value;

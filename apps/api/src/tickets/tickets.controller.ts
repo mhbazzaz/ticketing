@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Query,
   Param,
   ParseIntPipe,
   Patch,
@@ -13,6 +14,12 @@ import { Tickets } from "./tickets.service";
 @Controller("tickets")
 export class TicketController {
   constructor(private tickets: Tickets) {}
+  @Get("queue") queue(@Current() u: User, @Query() data: unknown) {
+    return this.tickets.queue(u, data);
+  }
+  @Get("active-count") active(@Current() u: User) {
+    return this.tickets.active(u);
+  }
   @Get() list(@Current() u: User) {
     return this.tickets.list(u);
   }

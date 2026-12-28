@@ -6,13 +6,28 @@ A Persian, right-to-left support desk built with NestJS, PostgreSQL and Next.js 
 
 [Mobile ticket](docs/mobile.png) · [Reference and feature coverage](docs/coverage.md)
 
-## Run locally
+## Start the complete local stack
+
+From the repository root with Docker Compose v2 and OpenSSL installed, run
+
+```sh
+sh scripts/start.sh
+```
+
+Open [Rasa Desk](http://127.0.0.1:3000) using ADMIN_EMAIL and ADMIN_PASSWORD in the generated private .env file. The default email is admin@desk.test. Register a customer to start a conversation. [Mailpit](http://127.0.0.1:8025) catches outgoing mail on this computer. The local worker has no live SMS or phone credentials.
+
+The script creates credentials only when .env is absent, then runs `docker compose up -d --build --wait`. If you already have an installation, preserve POSTGRES_PASSWORD and your admin credentials and add APP_DB_PASSWORD using a fresh `openssl rand -hex 24` value. Keep the database volume and .env together. Use `docker compose ps -a` to inspect status. The one-shot migrate container should exit successfully. Stop with `docker compose down` to retain PostgreSQL data.
+
+The API runs the delivery and SLA workers in the same NestJS process. Next.js proxies /api to the internal API. PostgreSQL is published only on loopback for local development. Change LOCAL_DB_PORT if 5432 is occupied. Use [production configuration](docs/deployment.md) for a separate HTTPS deployment.
+
+## Run without containerizing Node
 
 Use Node.js 24, npm 11 and Docker Compose. Run these commands from the repository root in the same Bash session. Save the printed local passwords for the session. The database volume keeps the initial passwords across restarts.
 
 ```bash
 npm ci
 export POSTGRES_PASSWORD=$(openssl rand -hex 20)
+export APP_DB_PASSWORD=$(openssl rand -hex 24)
 export DATABASE_URL="postgres://postgres:$POSTGRES_PASSWORD@127.0.0.1:5432/desk"
 export ADMIN_EMAIL=admin@desk.test
 export ADMIN_PASSWORD=$(openssl rand -hex 16)

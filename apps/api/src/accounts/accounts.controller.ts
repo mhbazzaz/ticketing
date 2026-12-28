@@ -6,6 +6,7 @@ import {
   Param,
   ParseIntPipe,
   Req,
+  Query,
   Res,
   SetMetadata,
 } from "@nestjs/common";
@@ -51,8 +52,8 @@ export class AccountsController {
   @Post("agents") agent(@Current() u: User, @Body() data: unknown) {
     return this.service.register(data, u);
   }
-  @Get("people") people(@Current() u: User) {
-    return this.service.people(u);
+  @Get("people") people(@Current() u: User, @Query("scope") scope?: string) {
+    return this.service.people(u, scope === "staff");
   }
   @Post("agents/:id/access") access(
     @Current() u: User,

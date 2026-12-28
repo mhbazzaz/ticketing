@@ -223,7 +223,12 @@ export function Thread({
   const agent = me.role !== "customer";
   function change(delta: object) {
     run(async () => {
-      await api(path, delta, "PATCH");
+      try {
+        await api(path, { ...delta, version: t.version }, "PATCH");
+      } catch (e) {
+        await mutate();
+        throw e;
+      }
       await Promise.all([mutate(), refresh()]);
     });
   }
@@ -295,8 +300,9 @@ export function Thread({
             <small>
               {t.approval === "pending" ? "در انتظار تأیید" : "رد شده"}
             </small>
-            {(me.role === "admin" ||
-              (agent && me.permissions?.includes("approve"))) &&
+            {t.approval === "pending" &&
+              (me.role === "admin" ||
+                (agent && me.permissions?.includes("approve"))) &&
               [true, false].map((approve) => (
                 <button
                   key={String(approve)}

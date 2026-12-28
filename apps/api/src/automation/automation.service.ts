@@ -6,9 +6,21 @@ import { AutomationRepository } from "./automation.repository";
 export class AutomationService {
   constructor(private repo: AutomationRepository) {}
   private timer?: NodeJS.Timeout;
+  private running = false;
+  private async sweep() {
+    if (this.running) return;
+    this.running = true;
+    try {
+      for (let n = 0; n < 20; n++) {
+        if ((await this.repo.escalate()) !== 250) break;
+      }
+    } finally {
+      this.running = false;
+    }
+  }
   onApplicationBootstrap() {
     this.timer = setInterval(
-      () => this.repo.escalate().catch(() => Logger.error("SLA check failed")),
+      () => this.sweep().catch(() => Logger.error("SLA check failed")),
       60000,
     );
   }
