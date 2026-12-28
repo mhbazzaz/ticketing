@@ -1,0 +1,21 @@
+{
+  "tasks": {
+    "build": { "outputs": ["dist/**", ".next/**", "!.next/cache/**"] },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "ADMIN_PASSWORD",
+        "ADMIN_EMAIL",
+        "DEMO_PASSWORD",
+        "COOKIE_SECURE"
+      ]
+    },
+    "test": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "passThroughEnv": ["TEST_DATABASE_URL"]
+    }
+  }
+}

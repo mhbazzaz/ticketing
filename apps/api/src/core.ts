@@ -1,0 +1,72 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Global,
+  Injectable,
+  Module,
+  createParamDecorator,
+  ExecutionContext,
+  NotFoundException,
+} from "@nestjs/common";
+import { Pool, PoolClient } from "pg";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import type { User } from "@desk/contracts";
+export type { User };
+export const Current = createParamDecorator(
+  (_, ctx: ExecutionContext) => ctx.switchToHttp().getRequest().user,
+);
+export function staff(u: User, admin = false) {
+  if (u.role === "customer" || (admin && u.role !== "admin"))
+    throw new ForbiddenException();
+}
+export function parse<T>(schema: z.ZodType<T>, value: unknown) {
+  const result = schema.safeParse(value);
+  if (!result.success)
+    throw new BadRequestException("اطلاعات واردشده معتبر نیست");
+  return result.data;
+}
+export const title = z.string().trim().min(2).max(180);
+export const body = z.string().trim().min(1).max(12000);
+export const id = z.number().int().positive().max(2147483647);
+export type Connection = Pool | PoolClient;
+export async function one<T>(
+  db: Connection,
+  sql: string,
+  args: unknown[] = [],
+): Promise<T> {
+  const row = (await db.query(sql, args)).rows[0];
+  if (!row) throw new NotFoundException();
+  return row;
+}
+@Injectable()
+export class Database extends Pool {
+  constructor() {
+    if (!process.env.DATABASE_URL) throw Error("DATABASE_URL required");
+    super({ connectionString: process.env.DATABASE_URL });
+  }
+  async migrate() {
+    await this.query(readFileSync(join(__dirname, "../schema.sql"), "utf8"));
+  }
+  async transaction<T>(fn: (db: PoolClient) => Promise<T>) {
+    const db = await this.connect();
+    try {
+      await db.query("begin");
+      const value = await fn(db);
+      await db.query("commit");
+      return value;
+    } catch (e) {
+      await db.query("rollback");
+      throw e;
+    } finally {
+      db.release();
+    }
+  }
+  async onModuleDestroy() {
+    await this.end();
+  }
+}
+@Global()
+@Module({ providers: [Database], exports: [Database] })
+export class CoreModule {}

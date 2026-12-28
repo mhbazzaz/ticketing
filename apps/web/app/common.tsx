@@ -1,0 +1,190 @@
+import { useState } from "react";
+import type { Ticket } from "@desk/contracts";
+export const status: Record<string, string> = {
+  open: "باز",
+  working: "در حال بررسی",
+  waiting: "منتظر مشتری",
+  resolved: "حل‌شده",
+  closed: "بسته",
+};
+export const priorities: Record<string, string> = {
+  urgent: "فوری",
+  high: "زیاد",
+  normal: "عادی",
+  low: "کم",
+};
+export const channels: Record<string, string> = {
+  portal: "پرتال",
+  chat: "گفتگو",
+  phone: "تلفن",
+  email: "ایمیل",
+};
+export const categories = ["مالی", "فنی", "حساب کاربری", "سفارش", "سایر"];
+export const done = (t: Ticket) => ["resolved", "closed"].includes(t.status);
+export const fa = (v: number) => v.toLocaleString("fa-IR");
+export const date = (s: string) =>
+  new Date(s).toLocaleString("fa-IR", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+export function age(s: string) {
+  const n = Math.floor((Date.now() - Date.parse(s)) / 60000);
+  return n < 1
+    ? "اکنون"
+    : n < 60
+      ? fa(n) + " دقیقه پیش"
+      : n < 1440
+        ? fa(Math.floor(n / 60)) + " ساعت پیش"
+        : fa(Math.floor(n / 1440)) + " روز پیش";
+}
+export async function api<T = unknown>(
+  path: string,
+  data?: unknown,
+  method = data ? "POST" : "GET",
+): Promise<T> {
+  const res = await fetch("/api/" + path, {
+    method,
+    headers: { "Content-Type": "application/json", "x-desk": "1" },
+    body: JSON.stringify(data),
+    cache: "no-store",
+  });
+  if (res.status === 401 && path !== "login" && path !== "me")
+    location.reload();
+  const result = await res.json().catch(() => null);
+  if (!res.ok)
+    throw Error(
+      (
+        {
+          400: "اطلاعات واردشده را بررسی کنید",
+          401: "ایمیل یا رمز عبور نادرست است",
+          403: "اجازه این کار را ندارید",
+          409: "این ایمیل قبلاً ثبت شده است",
+          429: "کمی صبر کنید و دوباره تلاش کنید",
+        } as Record<number, string>
+      )[res.status] || "ارتباط با سرور برقرار نشد",
+    );
+  return result;
+}
+export type Run = (fn: () => Promise<void>) => void;
+export const values = (form: HTMLFormElement) =>
+  Object.fromEntries(new FormData(form)) as Record<string, string>;
+export function Logo() {
+  return (
+    <div className="logo">
+      <svg width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden>
+        <path
+          fill="#00785e"
+          d="M2 16A14 14 0 0 1 16 2h18v16a14 14 0 0 1-14 14h-9l-9 4z"
+        />
+        <path
+          d="M10 15h16M10 21h10"
+          stroke="white"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+        />
+      </svg>
+      رسا
+    </div>
+  );
+}
+export function Avatar({ name }: { name: string }) {
+  return (
+    <span
+      className="avatar"
+      style={{
+        background: ["#f8e4ce", "#e8e2fa", "#daebfc", "#d5eee3", "#f6dfe5"][
+          name.charCodeAt(0) % 5
+        ],
+      }}
+    >
+      {name
+        .split(" ")
+        .slice(0, 2)
+        .map((x) => x[0])
+        .join("‌")}
+    </span>
+  );
+}
+export function Options({ map }: { map: Record<string, string> }) {
+  return (
+    <>
+      {Object.entries(map).map(([key, value]) => (
+        <option key={key} value={key}>
+          {value}
+        </option>
+      ))}
+    </>
+  );
+}
+export function Credentials({ name }: { name: boolean }) {
+  return (
+    <>
+      {name && (
+        <label>
+          نام و نام خانوادگی
+          <input required minLength={2} name="name" />
+        </label>
+      )}
+      <label>
+        ایمیل
+        <input type="email" dir="ltr" required name="email" />
+      </label>
+      <label>
+        رمز عبور
+        <input
+          required
+          name="password"
+          dir="ltr"
+          type="password"
+          minLength={10}
+          placeholder="حداقل ۱۰ نویسه"
+        />
+      </label>
+    </>
+  );
+}
+export function Login({
+  run,
+  refresh,
+}: {
+  run: Run;
+  refresh: () => Promise<void>;
+}) {
+  const [register, set] = useState(false);
+  return (
+    <main className="login">
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = values(e.currentTarget);
+          run(async () => {
+            if (register) await api("register", data);
+            await api("login", data);
+            await refresh();
+          });
+        }}
+      >
+        <Logo />
+        <h1>{register ? "ساخت حساب مشتری" : "ورود به میز پشتیبانی"}</h1>
+        <Credentials name={register} />
+        <button className="primary">
+          {register ? "ثبت‌نام و ورود" : "ورود"}
+        </button>
+        <button type="button" onClick={() => set(!register)}>
+          {register ? "ورود به حساب قبلی" : "ساخت حساب مشتری"}
+        </button>
+      </form>
+    </main>
+  );
+}
+export function overdue(t: Ticket) {
+  return (
+    !done(t) &&
+    [!t.answered ? t.due : null, t.next_due, t.resolve_due].some(
+      (s) => s && Date.parse(s) < Date.now(),
+    )
+  );
+}

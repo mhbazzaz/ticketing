@@ -1,0 +1,415 @@
+import { useState, useEffect, useRef } from "react";
+import useSWR from "swr";
+import {
+  ArrowRight,
+  Paperclip,
+  Send,
+  LockKeyhole,
+  MessagesSquare,
+  Clock3,
+  Star,
+  BookOpen,
+  X,
+} from "lucide-react";
+import type { User, Ticket, Entry, Article, Service } from "@desk/contracts";
+import {
+  api,
+  Run,
+  values,
+  Options,
+  Avatar,
+  status,
+  priorities,
+  channels,
+  overdue,
+  done,
+  fa,
+  date,
+} from "./common";
+export type Props = {
+  categories: string[];
+  services: Service[];
+  me: User;
+  people: User[];
+  run: Run;
+  refresh: () => Promise<unknown>;
+};
+async function attachment(form: HTMLFormElement) {
+  const file = new FormData(form).get("file") as File;
+  if (!file?.size) return;
+  if (file.size > 2097152) throw Error("حجم فایل باید کمتر از ۲ مگابایت باشد");
+  const data = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+  return { name: file.name, data };
+}
+function Upload() {
+  const [name, set] = useState("");
+  return (
+    <label className="upload" title="پیوست تا ۲ مگابایت">
+      <Paperclip />
+      {name || "پیوست"}
+      <input
+        aria-label="پیوست"
+        type="file"
+        name="file"
+        onChange={(e) => set(e.target.files?.[0]?.name || "")}
+      />
+    </label>
+  );
+}
+export function Create({
+  message,
+  categories,
+  services,
+  people,
+  me,
+  run,
+  refresh,
+  close,
+  open,
+}: Props & { message: string; close: () => void; open: (id: number) => void }) {
+  const [category, setCategory] = useState(categories[0] || "");
+  const current = services.find((s) => s.category === category);
+  const { data: articles = [] } = useSWR<Article[]>("articles", (k: string) =>
+    api<Article[]>(k),
+  );
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return (
+    <dialog ref={dialog} onCancel={close}>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const data = values(form);
+          run(async () => {
+            const result = await api<{ id: number }>("tickets", {
+              ...data,
+              owner: Number(data.owner) || undefined,
+              file: await attachment(form),
+            });
+            await refresh();
+            open(result.id);
+          });
+        }}
+      >
+        <div className="row">
+          <h2>تیکت جدید</h2>
+          <button type="button" aria-label="بستن" onClick={close}>
+            <X />
+          </button>
+        </div>
+        {me.role !== "customer" && (
+          <label>
+            مشتری
+            <select required name="owner">
+              <option value="">انتخاب مشتری</option>
+              {people
+                .filter((p) => p.role === "customer")
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · {p.email}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
+        <label>
+          موضوع
+          <input name="subject" required minLength={2} maxLength={180} />
+        </label>
+        <div className="row">
+          <label>
+            دسته‌بندی
+            <select
+              name="category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              {categories.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            اولویت
+            <select name="priority" defaultValue="normal">
+              <Options map={priorities} />
+            </select>
+          </label>
+          <label>
+            کانال
+            <select name="channel">
+              <Options
+                map={
+                  me.role === "customer"
+                    ? { portal: "پرتال", chat: "گفتگو" }
+                    : channels
+                }
+              />
+            </select>
+          </label>
+        </div>
+        <small>{current?.description}</small>
+        {current?.field && (
+          <label>
+            {current.field}
+            <input name="answer" required minLength={2} maxLength={180} />
+          </label>
+        )}
+        {articles
+          .filter((a) => a.category === category)
+          .slice(0, 2)
+          .map((a) => (
+            <details key={a.id}>
+              <summary>راهنما · {a.title}</summary>
+              <p>{a.body}</p>
+            </details>
+          ))}
+        <label>
+          شرح درخواست
+          <textarea name="body" required rows={5} maxLength={12000} />
+        </label>
+        {message && (
+          <p className="late" role="alert">
+            {message}
+          </p>
+        )}
+        <div className="row">
+          <Upload />
+          <button className="primary">ثبت تیکت</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+export function Thread({
+  categories,
+  id,
+  me,
+  people,
+  run,
+  refresh,
+  back,
+}: Props & { id: number; back: () => void }) {
+  const path = "tickets/" + id;
+  const { data, mutate, error } = useSWR<{ ticket: Ticket; messages: Entry[] }>(
+    path,
+    (k) => api(k),
+    { refreshInterval: 4000 },
+  );
+  const [note, setNote] = useState(false),
+    [text, setText] = useState(""),
+    [version, setVersion] = useState(0);
+  const { data: articles = [] } = useSWR<Article[]>(
+    me.role !== "customer" ? "articles" : null,
+    (k: string) => api<Article[]>(k),
+  );
+  const area = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = area.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [data?.messages.length]);
+  if (!data) return <p>{error ? "خطا در دریافت تیکت" : "در حال دریافت…"}</p>;
+  const { ticket: t, messages } = data;
+  const agent = me.role !== "customer";
+  function change(delta: object) {
+    run(async () => {
+      await api(path, delta, "PATCH");
+      await Promise.all([mutate(), refresh()]);
+    });
+  }
+  return (
+    <section className="thread">
+      <header>
+        <div className="line">
+          <button className="back" aria-label="بازگشت" onClick={back}>
+            <ArrowRight />
+          </button>
+          <span>تیکت #{fa(id)}</span>
+          <span>·</span>
+          {t.category} · {channels[t.channel]}
+          <span className={"badge " + t.status}>{status[t.status]}</span>
+        </div>
+        <h2>{t.subject}</h2>
+        {agent && (
+          <div className="line controls">
+            <select
+              aria-label="وضعیت"
+              value={t.status}
+              onChange={(e) => change({ status: e.target.value })}
+            >
+              <Options map={status} />
+            </select>
+            <select
+              aria-label="اولویت"
+              value={t.priority}
+              onChange={(e) => change({ priority: e.target.value })}
+            >
+              <Options map={priorities} />
+            </select>
+            <select
+              aria-label="کارشناس"
+              value={t.agent || ""}
+              onChange={(e) =>
+                change({ agent: Number(e.target.value) || null })
+              }
+            >
+              <option value="">بدون مسئول</option>
+              {people
+                .filter((p) => p.role !== "customer")
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+            </select>
+            <select
+              aria-label="دسته‌بندی"
+              value={t.category}
+              onChange={(e) => change({ category: e.target.value })}
+            >
+              {categories.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+        )}
+      </header>
+      <div className="messages" ref={area}>
+        {agent && (
+          <small className={overdue(t) ? "late" : ""}>
+            <Clock3 />
+            {t.next_due
+              ? "مهلت پاسخ بعدی " + date(t.next_due)
+              : t.answered
+                ? "اولین پاسخ " + date(t.answered)
+                : "مهلت اولین پاسخ تا " + date(t.due)}
+            {t.resolve_due && " · مهلت حل " + date(t.resolve_due)}
+          </small>
+        )}
+        {messages.map((m) => (
+          <article
+            key={m.id}
+            className={m.internal ? "note" : m.author === me.id ? "own" : ""}
+          >
+            <div className="line">
+              <Avatar name={m.name} />
+              <b>{m.name}</b>
+              {m.internal && <LockKeyhole />}
+              <time>{date(m.created)}</time>
+            </div>
+            <p dir="auto">{m.body}</p>
+            {m.filename && (
+              <a href={"/api/" + path + "/files/" + m.id}>{m.filename}</a>
+            )}
+          </article>
+        ))}
+        {!agent && done(t) && (
+          <div className="line">
+            رضایت از پاسخ
+            <div className="line" dir="ltr">
+              {[1, 2, 3, 4, 5].map((score) => (
+                <button
+                  key={score}
+                  aria-label={String(score)}
+                  onClick={() =>
+                    run(async () => {
+                      await api(path + "/score", { score });
+                      await mutate();
+                    })
+                  }
+                >
+                  <Star fill={score <= (t.score || 0) ? "#ffc247" : "none"} />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+      <form
+        className={"compose " + (note ? "note" : "")}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          run(async () => {
+            await api(path + "/messages", {
+              body: text,
+              internal: note,
+              file: await attachment(form),
+            });
+            setText("");
+            setVersion((v) => v + 1);
+            await Promise.all([mutate(), refresh()]);
+          });
+        }}
+      >
+        <div className="line tabs">
+          <button
+            type="button"
+            className={!note ? "active" : ""}
+            onClick={() => setNote(false)}
+          >
+            <MessagesSquare />
+            پاسخ
+          </button>
+          {agent && (
+            <button
+              type="button"
+              className={note ? "active" : ""}
+              onClick={() => setNote(true)}
+            >
+              <LockKeyhole />
+              یادداشت داخلی
+            </button>
+          )}
+        </div>
+        <textarea
+          value={text}
+          required
+          maxLength={12000}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={
+            note
+              ? "فقط همکاران شما این یادداشت را می‌بینند"
+              : "پاسخ خود را بنویسید…"
+          }
+        />
+        <div className="row">
+          <div className="line">
+            <Upload key={version} />
+            {agent && articles.length > 0 && (
+              <label className="upload">
+                <BookOpen />
+                پاسخ آماده
+                <select
+                  aria-label="پاسخ آماده"
+                  value=""
+                  onChange={(e) => setText(text + e.target.value)}
+                >
+                  <option value="">انتخاب از دانشنامه</option>
+                  {articles.map((a) => (
+                    <option key={a.id} value={a.body}>
+                      {a.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          <button className="primary" disabled={!text.trim()}>
+            {note ? "ثبت یادداشت" : "ارسال پاسخ"}
+            <Send />
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}

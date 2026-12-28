@@ -7,3 +7,4 @@ dist
 test-results
 *.tsbuildinfo
 playwright-report
+next-env.d.ts
