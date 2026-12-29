@@ -56,6 +56,7 @@
               " · " +
               m.body +
               (m.filename ? " · " + m.filename : "");
+if(m.filename){const link=document.createElement("button");link.textContent="دریافت پیوست";link.onclick=async()=>{try{const file=await request("file",{token,mid:m.id});const bytes=Uint8Array.from(atob(file.data),c=>c.charCodeAt(0)),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));a.download=file.filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}catch{status.textContent="دریافت پیوست ممکن نیست"}};p.append(link)}
             return p;
           }),
         );

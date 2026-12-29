@@ -1,3 +1,4 @@
+import { oidcEnabled } from "./accounts/sso";
 import { filePolicy } from "./accounts/policy";
 import {
   Body,
@@ -110,7 +111,11 @@ export async function checkContract(
 export class Portal {
   constructor(private db: Database) {}
   @SetMetadata("public", true) @Get("branding") branding() {
-    return one(this.db, "select name,color,logo,icon,greeting from branding");
+    return one(
+      this.db,
+      "select name,color,logo,icon,greeting,$1::boolean sso from branding",
+      [oidcEnabled()],
+    );
   }
   @Get("portal") async home(@Current() u: User) {
     const admin = u.role === "admin";

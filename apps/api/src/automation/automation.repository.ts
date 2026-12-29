@@ -90,6 +90,9 @@ select category,$2,$3,$4,$5,$6 from services where category=$1 and
     });
   }
   async scheduled() {
+    await this.db.query(
+      "delete from audit_events where id in(select id from audit_events where created<now()-make_interval(days=>(select retention from security_settings)) order by created limit 1000 for update skip locked)",
+    );
     await this.db.query(`with due as (
       select t.id,t.agent,d.deadline from tickets t
       cross join lateral (select least(case when t.answered is null then t.due end,t.next_due,t.resolve_due) deadline) d

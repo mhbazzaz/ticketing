@@ -161,9 +161,11 @@ function Inputs({ questions }: { questions: Question[] }) {
 }
 export function Surveys({ run }: { run: Run }) {
   const { data = [], mutate } = useSurveys();
-  const [types, set] = useState<Question[]>([{ type: "rating", label: "" }]);
+  const [types, set] = useState<(Question & { weights?: string })[]>([
+    { type: "rating", label: "" },
+  ]);
   const [preview, show] = useState(false);
-  function patch(i: number, change: Partial<Question>) {
+  function patch(i: number, change: Partial<Question> & { weights?: string }) {
     set(types.map((q, j) => (i === j ? { ...q, ...change } : q)));
   }
 
@@ -179,7 +181,10 @@ export function Surveys({ run }: { run: Run }) {
           run(async () => {
             await api("surveys", {
               title: d.title,
-              questions: types,
+              questions: types.map(({ weights, ...q }) => ({
+                ...q,
+                scores: weights ? weights.split(/[،,]/).map(Number) : undefined,
+              })),
             });
             form.reset();
             set([{ type: "rating", label: "" }]);
@@ -192,7 +197,7 @@ export function Surveys({ run }: { run: Run }) {
           عنوان نظرسنجی
           <input required minLength={2} name="title" />
         </label>
-        {types.map(({ type, label, options, required, scores }, i) => (
+        {types.map(({ type, label, options, required, weights }, i) => (
           <div className="stack question" key={i}>
             <div className="row">
               <label>
@@ -213,7 +218,7 @@ export function Surveys({ run }: { run: Run }) {
                     patch(i, {
                       type: e.target.value,
                       options: undefined,
-                      scores: undefined,
+                      weights: undefined,
                     })
                   }
                 >
@@ -264,15 +269,8 @@ export function Surveys({ run }: { run: Run }) {
                   امتیازها به ترتیب (اختیاری)
                   <input
                     dir="ltr"
-                    key={types.indexOf(types[i]) + "-" + types.length}
-                    defaultValue={scores?.join(",")}
-                    onBlur={(e) =>
-                      patch(i, {
-                        scores: e.target.value
-                          ? e.target.value.split(/[،,]/).map(Number)
-                          : undefined,
-                      })
-                    }
+                    value={weights ?? ""}
+                    onChange={(e) => patch(i, { weights: e.target.value })}
                   />
                 </label>
               </>

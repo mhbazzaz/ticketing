@@ -1485,3 +1485,74 @@ test("module records, menu and agenda enforce permissions", async () => {
   assert.equal((await request("admin", "layout")).menu[0].label, "Metrics");
   assert.ok((await request("admin", "agenda")).events.length);
 });
+import { Sso } from "../dist/accounts/sso.js";
+import { AccountsRepository } from "../dist/accounts/accounts.repository.js";
+test("OIDC uses the linked agent and consumes the challenge once", async () => {
+  process.env.OIDC_ISSUER = "https://issuer.example.org";
+  process.env.PUBLIC_URL = "https://desk.example.org";
+  const person = (await request("agent", "me")).id;
+  const subject = randomUUID();
+  await db.query("insert into oidc_links values($1,$2,$3)", [
+    person,
+    process.env.OIDC_ISSUER,
+    subject,
+  ]);
+  const repo = new AccountsRepository({ transaction: (fn) => fn(db) });
+  let state;
+  const provider = {
+    authorization: async (url, s) => {
+      state = s;
+      return "https://issuer.example.org/auth";
+    },
+    exchange: async (url, c) => {
+      assert.equal(c.state, state);
+      assert.ok(c.nonce && c.verifier);
+      return subject;
+    },
+  };
+  const sso = new Sso(db, repo, provider);
+  const cookies = {},
+    res = {
+      cookie(k, v) {
+        cookies[k] = v;
+      },
+      clearCookie() {},
+      redirect(url) {
+        return url;
+      },
+    };
+  assert.equal(await sso.begin(res), "https://issuer.example.org/auth");
+  const req = {
+    cookies,
+    ip: "127.0.0.1",
+    originalUrl: "/sso/callback?state=" + state,
+  };
+  assert.equal(await sso.finish(req, res), "/");
+  assert.equal(cookies.sid.length, 64);
+  await assert.rejects(sso.finish(req, res));
+});
+test("attachment policies, operator audit and personal permissions", async () => {
+  const policy = (await request("admin", "control")).policy;
+  assert.deepEqual((await request("tester", "me")).permissions, []);
+  const { id } = await request("tester", "tickets", input);
+  try {
+    await request("admin", "control/policy", {
+      ...policy,
+      extensions: ["txt"],
+      mime: ["text/plain"],
+    });
+    const path = "tickets/" + id + "/messages";
+    await request(
+      "tester",
+      path,
+      { body: "text", file: { name: "doc.zip", data: "YWJj" } },
+      403,
+    );
+    await request("tester", path, {
+      body: "text",
+      file: { name: "doc.txt", data: "YWJj" },
+    });
+  } finally {
+    await request("admin", "control/policy", policy);
+  }
+});

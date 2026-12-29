@@ -109,6 +109,7 @@ export function Controls({
   rights: Record<string, string>;
 }) {
   const { data: c, mutate } = useSWR<ControlPanel>("control", api);
+  const { data: branding } = useSWR<{ sso: boolean }>("branding", api);
   const { data: o, mutate: org } = useSWR<Organization>("organization", api);
   const { data: tags = [] } = useSWR<Tag[]>("tags", api);
   const [token, set] = useState(""),
@@ -223,6 +224,39 @@ export function Controls({
             extensions: split(d.extensions),
             mime: split(d.mime),
           }),
+        )}
+        {branding?.sso && (
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const d = values(e.currentTarget);
+              run(async () => {
+                await api("sso/link", {
+                  person: +d.person,
+                  subject: d.subject || null,
+                });
+              });
+            }}
+          >
+            <label>
+              کارشناس
+              <select name="person">
+                {c.rules
+                  .filter((v) => v.role === "agent")
+                  .map((x) => (
+                    <option key={x.person} value={x.person}>
+                      {x.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              شناسه کاربر OIDC (خالی برای قطع اتصال)
+              <input name="subject" dir="ltr" />
+            </label>
+            <button>ذخیره اتصال سازمانی</button>
+          </form>
         )}
         <button onClick={() => submit("sync", {})}>
           همگام‌سازی کاربران LDAP

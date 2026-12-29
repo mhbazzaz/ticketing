@@ -8,7 +8,7 @@ A Persian, right-to-left support desk built with NestJS, PostgreSQL and Next.js 
 
 ## Start the complete local stack
 
-From the repository root with Docker Compose v2 and OpenSSL installed, run
+From the repository root with Docker Compose 2.24+ and OpenSSL installed, run
 
 ```sh
 sh scripts/start.sh
@@ -78,10 +78,10 @@ The Next.js app under [apps/web](apps/web) uses the same origin for requests and
 ## Operating the desk
 
 - **امنیت و دسترسی** handles authenticator setup and agent permissions. Confirming an MFA change signs out all sessions. Wait for the next 30-second code before logging in again.
-- **ارجاع خودکار** sets first response, follow-up and resolution targets. **گردش کار** adds channel and priority conditions, approval requirements, escalation and holidays. The newest matching workflow wins. A rule applies to new tickets. Business time is Saturday through Wednesday, 09:00–17:00 in Tehran. The escalation worker checks every minute.
-- **نظرسنجی‌ها** publishes rating, single-choice and open-text questions. Customers can submit each active survey once per resolved or closed ticket.
+- **ارجاع خودکار** sets first response, follow-up and resolution targets. **گردش کار** adds channel and priority conditions, approval requirements, escalation and holidays. The newest simple match runs before ordered advanced rules. A rule applies to new tickets. Default business time is Saturday through Wednesday, 09:00–17:00 in Tehran. The escalation worker checks every minute.
+- **نظرسنجی‌ها** supports ratings, NPS, single and multiple choices, yes/no and text answers. Customers can submit each active survey once per resolved or closed ticket.
 - **گزارش‌ها** groups tickets created in the selected date range. The results show current status, response and resolution times, missed deadlines and satisfaction. CSV uses the selected report filters.
-- **صف ارسال** shows the latest 100 outgoing jobs and allows retry of failed customer deliveries. Local development leaves delivery disabled by default.
+- **صف ارسال** shows the latest 100 outgoing jobs and allows retry of failed customer deliveries. Local Compose enables the worker and routes mail to Mailpit.
 
 See [deployment and provider setup](docs/deployment.md) and [tested scope and limits](docs/coverage.md).
 
@@ -124,3 +124,7 @@ In امنیت و دسترسی, configure roles, organization units, agent compan
 
 ### Customization
 ساختار و فرم‌ها supports conditions on previous fields, reuse across services and staff-only inputs. Use سفارشی‌سازی to restrict a form by company and role, configure the printed public conversation, rename or reorder menu items, and define lightweight records. تقویم تیم shows activities, shifts and upcoming deadlines. Alt+N opens intake, Alt+S focuses inbox search, Alt+J advances and Alt+R focuses reply.
+
+
+### Release checks
+Run the integration suite against a disposable database. See [migration verification](docs/deployment.md) for the populated upgrade fixture, provider environment variables and optional OIDC sign-in. See [measured limits](docs/performance.md) for query plans and [coverage](docs/coverage.md) for local results and remaining limitations.

@@ -189,6 +189,7 @@ export type ArticleStats = {
   solved: number;
 };
 export type Branding = {
+  sso?: boolean;
   name: string;
   greeting: string;
   color: string | null;

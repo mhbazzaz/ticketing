@@ -257,6 +257,7 @@ export function Login({
             : brand?.greeting || "ورود به میز پشتیبانی"}
         </h1>
         <Credentials name={register} />
+        {!register && brand?.sso && <a href="/api/sso/start">ورود سازمانی</a>}
         {!register && (
           <>
             <label>

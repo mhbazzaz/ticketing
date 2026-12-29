@@ -139,6 +139,14 @@ export class Widget {
         "select ticket,owner,archived,status from visitors join tickets on ticket=id where hash=$1 and origin=$2 and expires>now() and not blocked for update",
         [hash(d.token), origin],
       );
+      if (action === "file") {
+        const { mid } = parse(z.object({ mid: id }), data);
+        return one(
+          db,
+          "select filename,encode(attachment,'base64') data from messages where ticket=$1 and id=$2 and not internal and attachment is not null",
+          [t.ticket, mid],
+        );
+      }
       if (action === "send") {
         if (t.archived) throw new ConflictException();
         const m = parse(message.pick({ body: true, file: true }), data);

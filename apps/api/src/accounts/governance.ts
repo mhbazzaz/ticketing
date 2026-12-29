@@ -108,9 +108,11 @@ export class Audit implements NestInterceptor {
                     : route === "articles" && req.method === "POST"
                       ? "article." + String(req.body.state ?? "published")
                       : route === "knowledge/:id/decision"
-                        ? "article.decision"
+                        ? req.body.approve
+                          ? "article.published"
+                          : "article.rejected"
                         : req.method !== "GET" &&
-                            /^(integrations|mailboxes|portal\/settings|organization|engine|closing|services)/.test(
+                            /^(integrations|mailboxes|sso|layout|portal\/settings|organization|engine|closing|services)/.test(
                               route,
                             )
                           ? "settings.change"

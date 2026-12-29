@@ -12,7 +12,7 @@ select status,agent,count(*)::int n,
 count(*) filter(where coalesce(answered,now())>due) as late,
 sum(missed_replies+case when next_due<now() then 1 else 0 end) as missed,
 count(*) filter(where coalesce(resolved_at,now())>resolve_due) as delayed,
-sum(score) score,count(score) votes from tickets where visible_ticket($1,id) group by status,agent)
+sum(score) score,count(score) votes from tickets where (not (select restricted_agent($1)) or visible_ticket($1,id)) group by status,agent)
 select coalesce(sum(n),0)::int total,
 coalesce(sum(n) filter(where status not in ('resolved','closed')),0)::int active,
 coalesce(sum(late),0)::int late,coalesce(sum(missed),0)::int missed,
@@ -42,7 +42,7 @@ round(avg(extract(epoch from (answered-t.created))/60),1) response_minutes,
 round(avg(extract(epoch from (resolved_at-t.created))/60),1) resolution_minutes,
 count(*) filter(where coalesce(answered,now())>due or missed_replies>0 or next_due<now() or coalesce(resolved_at,now())>resolve_due)::int late,
 round(avg(score),2) satisfaction
-from tickets t left join users u on u.id=t.agent ${f.group === "tag" ? "left join ticket_tags tt on tt.ticket=t.id left join tags g on g.id=tt.tag" : ""} where visible_ticket($3,t.id) and ($1::date is null or t.created>=($1::date::timestamp at time zone 'Asia/Tehran')) and ($2::date is null or t.created<(($2::date+1)::timestamp at time zone 'Asia/Tehran')) group by 1 order by 1`,
+from tickets t left join users u on u.id=t.agent ${f.group === "tag" ? "left join ticket_tags tt on tt.ticket=t.id left join tags g on g.id=tt.tag" : ""} where (not (select restricted_agent($3)) or visible_ticket($3,t.id)) and ($1::date is null or t.created>=($1::date::timestamp at time zone 'Asia/Tehran')) and ($2::date is null or t.created<(($2::date+1)::timestamp at time zone 'Asia/Tehran')) group by 1 order by 1`,
         [f.from, f.to, uid],
       )
     ).rows;
