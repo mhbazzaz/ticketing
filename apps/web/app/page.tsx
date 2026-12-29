@@ -5,7 +5,8 @@ import type { Tag } from "@desk/contracts";
 import { Building2 } from "lucide-react";
 import { Tools, Notices } from "./ticket-tools";
 import { Views, Pinned, columns, type FilterSet } from "./views";
-import { MessagesSquare } from "lucide-react";
+import { BrandingEffects, CustomerHome, PortalSettings } from "./portal";
+import { House, Palette, MessagesSquare } from "lucide-react";
 import { Security } from "./security";
 import { Surveys } from "./surveys";
 import { Automation, Deliveries } from "./operations";
@@ -63,6 +64,8 @@ const pages = [
   "امنیت و دسترسی",
   "ساختار و فرم‌ها",
   "پاسخ‌های آماده",
+  "خانه پشتیبانی",
+  "مدیریت پرتال",
 ];
 const icons = [
   Inbox,
@@ -77,6 +80,8 @@ const icons = [
   ShieldCheck,
   Building2,
   MessagesSquare,
+  House,
+  Palette,
 ];
 export default function Home() {
   const {
@@ -103,6 +108,7 @@ export default function Home() {
   };
   return (
     <>
+      <BrandingEffects />
       {msg && (
         <button role="alert" className="toast" onClick={() => notify("")}>
           {msg}
@@ -145,7 +151,11 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
     agent && canRead ? "tags" : null,
     (k: string) => api<Tag[]>(k),
   );
-  const [page, go] = useState(canRead ? 0 : 1),
+  const [special, mode] = useState<{
+    kind?: "complaint" | "purchase";
+    category?: string;
+  }>({});
+  const [page, go] = useState(!agent ? 12 : canRead ? 0 : 1),
     [query, search] = useState(""),
     [filter, choose] = useState(0),
     [key, pick] = useState(0),
@@ -333,6 +343,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
           aria-label="تیکت جدید"
           onClick={() => {
             toggle(false);
+            mode({});
             show(true);
           }}
         >
@@ -343,7 +354,8 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
           {pages.map((title, i) => {
             const Icon = icons[i];
             return (
-              (i === 1 ||
+              ((i === 12 && !agent) ||
+                i === 1 ||
                 (i === 0 && canRead) ||
                 i === 9 ||
                 (agent &&
@@ -351,7 +363,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                     (i === 3 && me.permissions?.includes("reports")) ||
                     (i === 11 && me.permissions?.includes("macros")) ||
                     (i === 7 && me.permissions?.includes("surveys")))) ||
-                me.role === "admin") && (
+                (i !== 12 && me.role === "admin")) && (
                 <button
                   key={i}
                   aria-current={page === i ? "page" : undefined}
@@ -443,7 +455,10 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
             {canRead && (
               <button
                 className="mobile-new primary"
-                onClick={() => show(true)}
+                onClick={() => {
+                  mode({});
+                  show(true);
+                }}
                 aria-label="ایجاد تیکت"
               >
                 <Plus />
@@ -669,6 +684,23 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
               </div>
             )}
           </div>
+        ) : page === 12 ? (
+          <CustomerHome
+            create={(kind, category) => {
+              mode({ kind, category });
+              show(true);
+            }}
+            inbox={(id) => {
+              navigate(0);
+              if (id) {
+                search("#" + id);
+                setTerm("#" + id);
+                pick(id);
+              }
+            }}
+          />
+        ) : page === 13 && me.role === "admin" ? (
+          <PortalSettings {...props} />
         ) : page === 11 ? (
           <Tools {...props} />
         ) : page === 10 && me.role === "admin" ? (
@@ -689,6 +721,8 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
         <Create
           message={message}
           {...props}
+          kind={special.kind}
+          categories={special.category ? [special.category] : categories}
           close={() => show(false)}
           open={(id) => {
             show(false);

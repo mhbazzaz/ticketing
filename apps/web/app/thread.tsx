@@ -68,6 +68,7 @@ function Upload({ disabled = false }: { disabled?: boolean }) {
   );
 }
 export function Create({
+  kind,
   message,
   categories,
   services,
@@ -77,7 +78,12 @@ export function Create({
   refresh,
   close,
   open,
-}: Props & { message: string; close: () => void; open: (id: number) => void }) {
+}: Props & {
+  kind?: "complaint" | "purchase";
+  message: string;
+  close: () => void;
+  open: (id: number) => void;
+}) {
   const [category, setCategory] = useState(categories[0] || "");
   const { data: fields = [] } = useSWR<IntakeField[]>("fields", (k: string) =>
     api<IntakeField[]>(k),
@@ -87,7 +93,17 @@ export function Create({
     [detail, describe] = useState("");
   const [saving, setSaving] = useState(false);
   return (
-    <Modal title="تیکت جدید" close={close} busy={saving}>
+    <Modal
+      title={
+        kind === "complaint"
+          ? "ثبت شکایت"
+          : kind === "purchase"
+            ? "درخواست خرید"
+            : "تیکت جدید"
+      }
+      close={close}
+      busy={saving}
+    >
       <form
         className="modal-form"
         onSubmit={(e) => {
@@ -99,6 +115,7 @@ export function Create({
             try {
               const result = await api<{ id: number }>("tickets", {
                 ...data,
+                kind,
                 answers: Object.fromEntries(
                   Object.entries(data)
                     .filter(([k]) => k.startsWith("field-"))

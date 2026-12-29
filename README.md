@@ -102,3 +102,7 @@ Choose **فیلترها** then **نمای پیشرفته** for date, organizatio
 Open **دانشنامه** for the Markdown editor, article search, audience selection and publication review. Existing publishers retain publishing access. Grant kb_edit to authors who submit drafts and kb_publish to reviewers. Administrators can create portals, nested sections and public collections. Public, published articles on unrestricted portals appear under /help. Share a collection using /help?collection=ID.
 
 The intake form ranks up to five suggestions. The reply picker uses the customer's article access for public messages and the agent's access for internal notes. The reports page includes suggestion counts, self-reported resolutions without a ticket and article votes.
+
+## Customer home
+
+Customers start on **خانه پشتیبانی** with knowledge search, recent tickets, announcements, downloads and links to completed tickets for feedback. The inbox remains in navigation. Administrators can use **مدیریت پرتال** to select home sections, configure branding, publish date-limited announcements, share files, choose a complaint tag or purchase service, and register support contracts.

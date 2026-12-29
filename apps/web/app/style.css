@@ -2102,3 +2102,32 @@ html[data-theme="dark"] textarea::placeholder {
   padding: 6px 10px;
   font-size: 13px;
 }
+.portal-home .hero {
+  border-radius: 16px;
+  background: var(--paper);
+  padding: clamp(16px, 4vw, 40px);
+  border: 1px solid var(--edge);
+}
+.portal-home .hero h2 {
+  font-size: clamp(19px, 2vw, 26px);
+}
+.portal-home .hero .search {
+  min-height: 50px;
+  flex: auto;
+}
+.portal-home .hero button[aria-pressed="true"] {
+  color: var(--brand);
+  background: var(--tint);
+}
+.portal-home .hero details {
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.portal-home > .row {
+  flex-wrap: wrap;
+}
+.logo img {
+  object-fit: contain;
+}

@@ -171,3 +171,37 @@ export type ArticleStats = {
   seen: number;
   solved: number;
 };
+export type Branding = {
+  name: string;
+  greeting: string;
+  color: string | null;
+  logo: string | null;
+  icon: string | null;
+};
+export type PortalHome = {
+  policy: {
+    contracts: boolean;
+    complaint: boolean | number | null;
+    purchase: string | null;
+    sections: string[];
+  };
+  notices: {
+    id: number;
+    title: string;
+    body: string;
+    portal: number | null;
+    starts: string;
+    ends: string;
+  }[];
+  files: { id: number; title: string; filename: string }[];
+  plans: {
+    id: number;
+    company: number | null;
+    categories: string[];
+    quota: number | null;
+    used: number;
+    remaining: number;
+    starts: string;
+    ends: string;
+  }[];
+};

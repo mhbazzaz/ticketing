@@ -54,3 +54,9 @@ In-app notices default on and optional notification mail defaults off. SMTP_URL,
 ## Knowledge publishing
 
 Migration 009 preserves existing articles as published for signed-in customers. The public help pages use INTERNAL_API for server-side requests. Expose /help and /api/help on the same origin. Publication to a company-restricted portal never makes an article anonymously readable. The editor accepts one PNG, JPEG or WebP up to 2 MiB per article and an HTTPS video URL. Use a media host with appropriate access controls, since external video URLs are independently hosted.
+
+## Portal configuration
+
+Migration 010 leaves contract enforcement off. Before enabling it, assign customers to the correct company and configure service coverage and dates in Tehran time. Enforcement applies to all ticket creation including provider identities. Existing conversations remain accessible. A successful creation consumes one quota unit in the ticket transaction. Overlapping plans are checked in order of expiry. Quota is not refunded on closure.
+
+Set the public hostname's DNS A or AAAA records to your proxy, provision TLS, forward / and /api to the web service and set PUBLIC_URL to that HTTPS origin. Update provider callback URLs and keep COOKIE_SECURE enabled. Use absolute HTTPS logo and favicon URLs. Mail branding is captured at enqueue time. Portal library downloads are restricted by company and capped at 2 MiB.

@@ -18,6 +18,7 @@ export const message = z.object({
   file: z.object({ name: title, data: z.base64().max(2800000) }).optional(),
 });
 export const create = message.omit({ internal: true, mentions: true }).extend({
+  kind: z.enum(["complaint", "purchase"]).optional(),
   subject: title,
   category: title,
   priority,

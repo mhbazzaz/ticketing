@@ -46,3 +46,7 @@ The API suite covers macro rendering and permissions, watcher and mention checks
 ## Knowledge
 
 Public pages render Markdown with raw HTML disabled. Article images have separate public and authenticated access checks. The integration suite verifies submission, publication permissions, ratings, company visibility, public search and suggestion events. The browser suite opens a suggestion during intake and follows its anonymous permalink. The suggestion counter counts each returned article once per form session, not unique visitors.
+
+## Portal checks
+
+The API tests cover company-specific announcements and downloads, complaint tagging, service eligibility and two simultaneous requests for the last quota unit. Browser coverage includes the customer home on a phone viewport and the disabled intake action without coverage. A home section toggle changes presentation, not record authorization.

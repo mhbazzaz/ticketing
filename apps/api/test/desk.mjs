@@ -928,3 +928,90 @@ test("knowledge review, company scope, public access and deflection", async () =
   assert.ok(!(await exists("tester", "articles")));
   assert.ok(await exists("agent", "articles"));
 });
+test("portal audiences, complaint tags and one remaining contract slot", async () => {
+  const { company } = (
+    await db.query("select company from users where email=$1", [
+      email("tester"),
+    ])
+  ).rows[0];
+  const tag = await request("admin", "organization/tags", {
+    name: prefix + "complaint",
+    color: "#da437a",
+  });
+  const settings = {
+    name: "Rasa",
+    color: null,
+    logo: null,
+    icon: null,
+    greeting: "Welcome",
+    contracts: true,
+    complaint: tag.id,
+    purchase: "مالی",
+    sections: ["tickets", "knowledge"],
+  };
+  const dates = { starts: "2020-01-01", ends: "2099-12-30" };
+  const item = await request("admin", "portal/news", {
+    company,
+    portal: null,
+    title: prefix,
+    body: "updates",
+    ...dates,
+  });
+  const hidden = await request("admin", "portal/files", {
+    title: prefix,
+    company: 1,
+    filename: "test.txt",
+    data: "YQ==",
+  });
+  await request("tester", "portal/files/" + hidden.id, undefined, 404);
+  assert.ok(
+    (await request("tester", "portal")).notices.some((n) => n.id === item.id),
+  );
+  const data = {
+    subject: "portal",
+    category: "مالی",
+    priority: "high",
+    body: "test",
+    kind: "complaint",
+  };
+  await request("tester", "portal/settings", settings, 403);
+  await request("admin", "portal/settings", settings);
+  try {
+    await request("tester", "tickets", data, 403);
+    const plan = await request("admin", "portal/contracts", {
+      ...dates,
+      company,
+      categories: ["مالی"],
+      quota: 1,
+    });
+    await request("tester", "tickets", { ...data, category: "فنی" }, 403);
+    const attempts = await Promise.all(
+      [1, 2].map(() =>
+        fetch(base + "tickets", {
+          method: "POST",
+          headers: {
+            "x-desk": "1",
+            "content-type": "application/json",
+            cookie: cookies.tester,
+          },
+          body: JSON.stringify(data),
+        }),
+      ),
+    );
+    assert.deepEqual(attempts.map((r) => r.status).sort(), [201, 403]);
+    const { id } = await attempts.find((r) => r.ok).json();
+    assert.ok(
+      (await request("admin", "tickets/" + id)).ticket.tags.includes(tag.id),
+    );
+    assert.equal(
+      (await request("tester", "portal")).plans.find((p) => p.id === plan.id)
+        .used,
+      1,
+    );
+  } finally {
+    await request("admin", "portal/settings", {
+      ...settings,
+      contracts: false,
+    });
+  }
+});

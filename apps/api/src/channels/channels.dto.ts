@@ -23,6 +23,7 @@ export type Event = {
   channel: "email" | "sms" | "whatsapp" | "phone";
 };
 export type Payload = {
+  brand?: { name: string; color: string | null; logo: string | null };
   to: string;
   text: string;
   subject: string;

@@ -36,6 +36,9 @@ async function migrate() {
  grant select,insert on missed_deadlines to desk_runtime;
  grant select,insert,update on viewing to desk_runtime;
  grant select,insert,update on portals,sections,collections,article_images,article_feedback,article_events,article_links to desk_runtime;
+ grant select,update on branding to desk_runtime;
+ grant select,insert,update on contracts,coverage,bulletins,resources to desk_runtime;
+ grant delete on bulletins,resources to desk_runtime;
  grant usage on all sequences in schema public to desk_runtime`);
     });
   } finally {

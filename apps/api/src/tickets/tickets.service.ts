@@ -1,3 +1,4 @@
+import { checkContract } from "../portal";
 import { watch } from "./tools";
 import { saveAnswers } from "../organization";
 import {
@@ -88,10 +89,16 @@ export class Tickets {
   ) {
     const service = await this.repo.customer(db, owner, input.category);
     if (service.field && !input.answer) throw new BadRequestException();
+    const label = await checkContract(db, owner, input.category, input.kind);
     const ticket = await this.repo.insert(db, owner, {
       ...input,
       channel: provider || input.channel,
     });
+    if (label)
+      await db.query("insert into ticket_tags values($1,$2)", [
+        ticket.id,
+        label,
+      ]);
     if (!provider)
       await saveAnswers(
         db,

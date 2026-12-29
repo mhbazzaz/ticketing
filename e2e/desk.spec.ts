@@ -5,6 +5,10 @@ async function login(page: Page, email: string, password: string) {
   await page.locator("[name=email]").fill(email);
   await page.locator("[name=password]").fill(password);
   await page.getByRole("button", { name: "ورود", exact: true }).click();
+  if (email.startsWith("demo")) {
+    await expect(page.locator("h1")).toHaveText("خانه پشتیبانی");
+    await page.getByText("مشاهده صندوق", { exact: true }).click();
+  }
   await expect(page.locator("h1")).toHaveText("صندوق تیکت‌ها");
   await page.evaluate(() => document.fonts.ready);
 }
@@ -155,6 +159,7 @@ test("customer browses older messages and returns to the latest page", async ({
     expect(reply.ok()).toBeTruthy();
   }
   await page.reload();
+  await page.getByText("مشاهده صندوق", { exact: true }).click();
   await expect(page.locator(".thread h2")).toHaveText("تاریخچه گفتگو");
   const rows = page.locator(".messages article");
   await expect(rows).toHaveCount(50);
@@ -248,103 +253,168 @@ test("editors and confirmation dialogs keep focus and fit a small screen", async
   await dialog.getByText("انصراف").click();
   await expect(page.locator(".mobile-new")).toBeFocused();
 });
-test("administrator configures a service field and applies a tag", async ({
-  page,
-}) => {
-  await login(
-    page,
-    process.env.ADMIN_EMAIL || "admin@desk.test",
-    process.env.ADMIN_PASSWORD!,
-  );
-  await page.getByRole("button", { name: "ساختار و فرم‌ها" }).click();
-  const field = "مدل دستگاه " + Date.now(),
-    tag = "بازبینی " + Date.now();
-  const tags = page.locator(".structure details").first();
-  await tags.locator("[name=name]").fill(tag);
-  await tags.getByText("ذخیره", { exact: true }).click();
-  await expect(tags.locator(".tag").filter({ hasText: tag })).toBeVisible();
-  const fields = page.locator(".structure details").nth(1);
-  await fields.locator("summary").click();
-  await fields.locator("[name=category]").selectOption("فنی");
-  await fields.locator("[name=name]").fill(field);
-  await fields.getByText("ذخیره", { exact: true }).click();
-  await expect(fields).toContainText(field);
-  await page.getByRole("button", { name: "تیکت جدید", exact: true }).click();
-  await page.locator("dialog [name=category]").selectOption("فنی");
-  await expect(page.getByLabel(field)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "صندوق تیکت‌ها" }).click();
-  await page.getByLabel("افزودن برچسب").selectOption({ label: tag });
-  await expect(page.locator(".thread .tag")).toContainText(tag);
-  await page.getByLabel("فیلترها").click();
-  await page.getByLabel("فیلتر برچسب").selectOption({ label: tag });
-  await expect(page.locator(".item")).toHaveCount(1);
-});
-test("agent inserts a macro, mentions a watcher and pins a view", async ({
-  page,
-}) => {
-  await login(
-    page,
-    process.env.ADMIN_EMAIL || "admin@desk.test",
-    process.env.ADMIN_PASSWORD!,
-  );
-  const title = "پیگیری " + Date.now();
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "پاسخ‌های آماده" })
-    .click();
-  await page.locator("[name=title]").fill(title);
-  await page.locator("[name=body]").fill("سلام {{customer_name}}");
-  await page.getByRole("button", { name: "ذخیره پاسخ" }).click();
-  await expect(page.getByText(title, { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "صندوق تیکت‌ها" }).click();
-  await page.locator(".compose").getByLabel("پاسخ‌های آماده").click();
-  await page.locator(".macro-row").filter({ hasText: title }).click();
-  await expect(page.locator(".compose textarea")).toHaveValue(/^سلام /);
-  await page.getByText("یادداشت داخلی", { exact: true }).click();
-  await page.locator(".compose textarea").fill("پیگیری @سارا");
-  await page.locator(".mention-list button").first().click();
-  await page.getByText("ثبت یادداشت", { exact: true }).click();
-  await expect(page.locator(".messages .note").last()).toContainText("پیگیری");
-  await page.getByLabel("فیلترها").click();
-  await page.getByText("نمای پیشرفته").click();
-  const dialog = page.locator("dialog");
-  await dialog.locator("[name=name]").fill(title);
-  await dialog.locator("[name=pinned]").check();
-  await dialog.getByText("اعمال نما").click();
-  await expect(page.locator(".pinned")).toContainText(title);
-});
-test("published knowledge is searchable at intake and on its public page", async ({
-  page,
-}) => {
-  await login(
-    page,
-    process.env.ADMIN_EMAIL || "admin@desk.test",
-    process.env.ADMIN_PASSWORD!,
-  );
-  const slug = "repair-" + Date.now(),
-    title = "راهنمای عیب‌یابی " + Date.now();
-  const result = await page.request.post("/api/articles", {
-    headers: { "x-desk": "1" },
-    data: {
-      slug,
-      title,
-      category: "فنی",
-      body: "## روش بررسی\n\n**بررسی دستگاه**",
-      visibility: "public",
-    },
+// Keep the administrator signed in across these workflows without relaxing login limits.
+test.describe("administrator workflows", () => {
+  let page: Page;
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage();
+    await login(
+      page,
+      process.env.ADMIN_EMAIL || "admin@desk.test",
+      process.env.ADMIN_PASSWORD!,
+    );
   });
-  expect(result.ok()).toBeTruthy();
-  await page.getByRole("button", { name: "تیکت جدید", exact: true }).click();
-  await page.locator("dialog [name=category]").selectOption("فنی");
-  await page.getByText(title, { exact: false }).first().click();
-  await expect(page.locator("dialog .rich-text strong")).toHaveText(
-    "بررسی دستگاه",
-  );
-  await page.getByText("مشکلم حل شد، بستن فرم").click();
-  await expect(page.locator("dialog")).toHaveCount(0);
-  await page.context().clearCookies();
-  await page.goto("/help/" + slug);
-  await expect(page.locator("h1")).toHaveText(title);
-  await expect(page.locator(".rich-text strong")).toHaveText("بررسی دستگاه");
+  test.beforeEach(async () => {
+    await page.goto("/");
+    await expect(page.locator("h1")).toHaveText("صندوق تیکت‌ها");
+  });
+  test.afterAll(async () => {
+    await page?.close();
+  });
+  test("administrator configures a service field and applies a tag", async () => {
+    await page.getByRole("button", { name: "ساختار و فرم‌ها" }).click();
+    const field = "مدل دستگاه " + Date.now(),
+      tag = "بازبینی " + Date.now();
+    const tags = page.locator(".structure details").first();
+    await tags.locator("[name=name]").fill(tag);
+    await tags.getByText("ذخیره", { exact: true }).click();
+    await expect(tags.locator(".tag").filter({ hasText: tag })).toBeVisible();
+    const fields = page.locator(".structure details").nth(1);
+    await fields.locator("summary").click();
+    await fields.locator("[name=category]").selectOption("فنی");
+    await fields.locator("[name=name]").fill(field);
+    await fields.getByText("ذخیره", { exact: true }).click();
+    await expect(fields).toContainText(field);
+    await page.getByRole("button", { name: "تیکت جدید", exact: true }).click();
+    await page.locator("dialog [name=category]").selectOption("فنی");
+    await expect(page.getByLabel(field)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "صندوق تیکت‌ها" }).click();
+    await page.getByLabel("افزودن برچسب").selectOption({ label: tag });
+    await expect(page.locator(".thread .tag")).toContainText(tag);
+    await page.getByLabel("فیلترها").click();
+    await page.getByLabel("فیلتر برچسب").selectOption({ label: tag });
+    await expect(page.locator(".item")).toHaveCount(1);
+  });
+  test("agent inserts a macro, mentions a watcher and pins a view", async () => {
+    const title = "پیگیری " + Date.now();
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: "پاسخ‌های آماده" })
+      .click();
+    await page.locator("[name=title]").fill(title);
+    await page.locator("[name=body]").fill("سلام {{customer_name}}");
+    await page.getByRole("button", { name: "ذخیره پاسخ" }).click();
+    await expect(page.getByText(title, { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "صندوق تیکت‌ها" }).click();
+    await page.locator(".compose").getByLabel("پاسخ‌های آماده").click();
+    await page.locator(".macro-row").filter({ hasText: title }).click();
+    await expect(page.locator(".compose textarea")).toHaveValue(/^سلام /);
+    await page.getByText("یادداشت داخلی", { exact: true }).click();
+    await page.locator(".compose textarea").fill("پیگیری @سارا");
+    await page.locator(".mention-list button").first().click();
+    await page.getByText("ثبت یادداشت", { exact: true }).click();
+    await expect(page.locator(".messages .note").last()).toContainText(
+      "پیگیری",
+    );
+    await page.getByLabel("فیلترها").click();
+    await page.getByText("نمای پیشرفته").click();
+    const dialog = page.locator("dialog");
+    await dialog.locator("[name=name]").fill(title);
+    await dialog.locator("[name=pinned]").check();
+    await dialog.getByText("اعمال نما").click();
+    await expect(page.locator(".pinned")).toContainText(title);
+  });
+  test("published knowledge is searchable at intake and on its public page", async ({
+    browser,
+  }) => {
+    const slug = "repair-" + Date.now(),
+      title = "راهنمای عیب‌یابی " + Date.now();
+    const result = await page.request.post("/api/articles", {
+      headers: { "x-desk": "1" },
+      data: {
+        slug,
+        title,
+        category: "فنی",
+        body: "## روش بررسی\n\n**بررسی دستگاه**",
+        visibility: "public",
+      },
+    });
+    expect(result.ok()).toBeTruthy();
+    await page.getByRole("button", { name: "تیکت جدید", exact: true }).click();
+    await page.locator("dialog [name=category]").selectOption("فنی");
+    await page.getByText(title, { exact: false }).first().click();
+    await expect(page.locator("dialog .rich-text strong")).toHaveText(
+      "بررسی دستگاه",
+    );
+    await page.getByText("مشکلم حل شد، بستن فرم").click();
+    await expect(page.locator("dialog")).toHaveCount(0);
+    const guest = await browser.newPage();
+    await guest.goto("/help/" + slug);
+    await expect(guest.locator("h1")).toHaveText(title);
+    await expect(guest.locator(".rich-text strong")).toHaveText("بررسی دستگاه");
+    await guest.close();
+  });
+  test("portal displays news and prevents intake without an active contract", async ({
+    browser,
+  }) => {
+    const headers = { "x-desk": "1" };
+    const settings = {
+      name: "رسا",
+      color: null,
+      logo: null,
+      icon: null,
+      greeting: "ورود به میز پشتیبانی",
+      contracts: true,
+      complaint: null,
+      purchase: null,
+      sections: ["knowledge", "tickets", "announcements", "surveys"],
+    };
+    const title = "اطلاعیه " + Date.now();
+    const client = await browser.newPage({
+      viewport: { width: 375, height: 812 },
+    });
+    try {
+      expect(
+        (
+          await page.request.post("/api/portal/news", {
+            headers,
+            data: {
+              title,
+              body: "ساعات پشتیبانی",
+              starts: "2020-01-01",
+              ends: "2099-12-30",
+              company: null,
+              portal: null,
+            },
+          })
+        ).ok(),
+      ).toBeTruthy();
+      expect(
+        (
+          await page.request.post("/api/portal/settings", {
+            headers,
+            data: settings,
+          })
+        ).ok(),
+      ).toBeTruthy();
+      await client.goto("/");
+      await client.locator("[name=email]").fill("demo0@desk.test");
+      await client.locator("[name=password]").fill(process.env.DEMO_PASSWORD!);
+      await client.getByRole("button", { name: "ورود", exact: true }).click();
+      await expect(client.getByLabel("جستجو در راهنماها")).toBeVisible();
+      await expect(client.getByText(title)).toBeVisible();
+      await expect(client.getByText(/هنوز کمک/)).toBeDisabled();
+      await expect(client.locator(".portal-home").getByRole("alert")).toContainText("قرارداد");
+      expect(
+        await client.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(375);
+    } finally {
+      await page.request.post("/api/portal/settings", {
+        headers,
+        data: { ...settings, contracts: false },
+      });
+      await client.close();
+    }
+  });
 });

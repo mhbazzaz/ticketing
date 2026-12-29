@@ -1,3 +1,5 @@
+import useSWR from "swr";
+import type { Branding } from "@desk/contracts";
 import { useState } from "react";
 import type { Ticket } from "@desk/contracts";
 import { ThemeToggle } from "./theme";
@@ -56,7 +58,8 @@ export async function api<T = unknown>(
   const result = await res.json().catch(() => null);
   if (!res.ok) {
     const server =
-      typeof result?.message === "string" && /[\u0600-\u06FF]/.test(result.message)
+      typeof result?.message === "string" &&
+      /[\u0600-\u06FF]/.test(result.message)
         ? result.message
         : "";
     throw Error(
@@ -82,21 +85,32 @@ export type Run = (fn: () => Promise<void>) => void;
 export const values = (form: HTMLFormElement) =>
   Object.fromEntries(new FormData(form)) as Record<string, string>;
 export function Logo() {
+  const { data } = useSWR<Branding>("branding", api);
   return (
     <div className="logo">
-      <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-        <path
-          d="M4 19A15 15 0 0 1 19 4H36V20A15 15 0 0 1 21 35H4l4-6a15 15 0 0 1-4-10Z"
-          fill="var(--brand)"
-        />
-        <path
-          d="M12 17h16M18 23h10"
-          stroke="white"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
-      </svg>
-      رسا <span>میز پشتیبانی</span>
+      {data?.logo ? (
+        <img alt="" width={38} height={38} src={data.logo} />
+      ) : (
+        <svg
+          width="38"
+          height="38"
+          viewBox="0 0 40 40"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M4 19A15 15 0 0 1 19 4H36V20A15 15 0 0 1 21 35H4l4-6a15 15 0 0 1-4-10Z"
+            fill="var(--brand)"
+          />
+          <path
+            d="M12 17h16M18 23h10"
+            stroke="white"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+        </svg>
+      )}
+      {data?.name || "رسا"} <span>میز پشتیبانی</span>
     </div>
   );
 }
@@ -168,6 +182,7 @@ export function Login({
   run: Run;
   refresh: () => Promise<void>;
 }) {
+  const { data: brand } = useSWR<Branding>("branding", api);
   const [register, set] = useState(false),
     [forgot, request] = useState(false),
     [sent, mark] = useState(false);
@@ -236,7 +251,11 @@ export function Login({
         }}
       >
         <Logo />
-        <h1>{register ? "ساخت حساب مشتری" : "ورود به میز پشتیبانی"}</h1>
+        <h1>
+          {register
+            ? "ساخت حساب مشتری"
+            : brand?.greeting || "ورود به میز پشتیبانی"}
+        </h1>
         <Credentials name={register} />
         {!register && (
           <>

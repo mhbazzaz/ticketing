@@ -1,6 +1,12 @@
 import { createTransport } from "nodemailer";
 import twilio from "twilio";
 import { Job } from "./channels.dto";
+const escape = (s: string) =>
+  s
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 export interface DeliveryStrategy {
   send(job: Job): Promise<void>;
 }
@@ -17,6 +23,9 @@ export class MailStrategy implements DeliveryStrategy {
       to: p.to,
       subject: p.subject,
       text: p.text,
+      html: p.brand
+        ? `<main dir="rtl" style="border-top:4px solid ${escape(p.brand.color || "#1c4e7a")}">${p.brand.logo ? '<img width="48" alt="" src="' + escape(p.brand.logo) + '">' : ""}<h2>${escape(p.brand.name)}</h2><p dir="auto">${escape(p.text).replaceAll("\n", "<br>")}</p></main>`
+        : undefined,
       messageId: "<desk-" + id + "@" + MAIL_FROM.split("@").pop() + ">",
     });
   }
