@@ -44,3 +44,9 @@ Password reset links expire in 15 minutes, invalidate prior links and revoke exi
 Run the migration job before restarting the API to update desk_runtime grants. Existing accounts join the default company. Schedule downtime for the legacy answer backfill and workflow foreign key change. No additional credentials are required.
 
 Shift zones use PostgreSQL time zone names, defaulting to Asia/Tehran. Configure a daytime interval for each working day with at least one hour on one day of the week. Existing holidays also apply to shifts. Shift changes affect newly calculated deadlines, including future follow-ups. Previously recorded deadlines remain unchanged.
+
+## Ticket operations
+
+Apply migrations 006 through 008 through the migration job. The existing minute worker claims due reminders, overdue tickets and automatic closures in batches of 250. Closing is disabled until the administrator sets the resolved or waiting timeout in hours. It uses the last ticket update, skips pending approvals and writes an internal timeline entry. Clearing both timeouts disables the policy. The manual automation check also runs maintenance.
+
+In-app notices default on and optional notification mail defaults off. SMTP_URL, MAIL_FROM and OUTBOX_ENABLED control delivery through the existing outbox. Configure SMTP before enabling mail. Existing channel replies remain separate. The notice panel shows the latest 100 notices and up to 100 outstanding activities.

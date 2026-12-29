@@ -50,6 +50,37 @@ select category,$2,$3,$4,$5,$6 from services where category=$1 and
       return result;
     });
   }
+  async scheduled() {
+    await this.db.query(`with due as (
+      select t.id,t.agent,d.deadline from tickets t
+      cross join lateral (select least(case when t.answered is null then t.due end,t.next_due,t.resolve_due) deadline) d
+      where t.status not in ('resolved','closed') and d.deadline<now()
+      and not exists(select from missed_deadlines m where m.ticket=t.id and m.deadline=d.deadline)
+      order by d.deadline,t.id limit 250 for update of t skip locked
+    ),claimed as (
+      insert into missed_deadlines select id,deadline from due on conflict do nothing returning ticket
+    )
+    select desk_notice(person,ticket,'مهلت رسیدگی گذشت') from (
+      select c.ticket,d.agent person from claimed c join due d on c.ticket=d.id
+      union select ticket,person from claimed join watchers using(ticket)
+    ) recipients where person is not null`);
+
+    await this.db.query(`with due as (
+      select id from activities where not done and reminder<=now() order by reminder limit 250 for update skip locked
+    ),claimed as (update activities set reminder=null from due where activities.id=due.id returning person,ticket)
+    select desk_notice(person,ticket,'یادآوری فعالیت') from claimed`);
+    return (
+      await this.db.query(`with ready as (
+      select t.id,c.actor from tickets t cross join closing_policy c
+      where t.status in ('waiting','resolved') and t.approval<>'pending'
+       and t.updated<=now()-make_interval(hours=>case t.status when 'resolved' then c.resolved else c.waiting end)
+      order by t.updated,t.id limit 250 for update of t skip locked
+    ),closed as (
+      update tickets t set status='closed',resolved_at=coalesce(t.resolved_at,now()),updated=now(),next_due=null
+      from ready r where t.id=r.id returning t.id,r.actor)
+    insert into messages(ticket,author,internal,body) select id,actor,true,'تیکت به‌صورت خودکار بسته شد' from closed`)
+    ).rowCount;
+  }
   async escalate() {
     return (
       await this.db.query(`with ready as (

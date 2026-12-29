@@ -90,3 +90,47 @@ export type Organization = {
   customers: (Named & { company: number })[];
 };
 export type FieldAnswer = { name: string; answer: string };
+export type Macro = {
+  id: number;
+  title: string;
+  body: string;
+  category: string | null;
+  tags: string[];
+  active: boolean;
+};
+export type SavedView = Named & {
+  owner: number;
+  filters: Record<string, string | number>;
+  team: number | null;
+  columns: string[];
+  pinned: boolean;
+};
+export type ViewLibrary = {
+  views: SavedView[];
+  teams: Named[];
+  companies: Named[];
+};
+export type Activity = {
+  id: number;
+  ticket: number;
+  title: string;
+  kind: "task" | "call" | "meeting";
+  person: number;
+  due: string;
+  reminder: string | null;
+  done: boolean;
+};
+export type Collaboration = { watchers: number[]; activities: Activity[] };
+export type Notice = {
+  id: number;
+  ticket: number;
+  body: string;
+  seen: boolean;
+  created: string;
+};
+export type NotificationFeed = {
+  items: Notice[];
+  mail: boolean;
+  inbox: boolean;
+};
+export type ClosingPolicy = { resolved: number | null; waiting: number | null };

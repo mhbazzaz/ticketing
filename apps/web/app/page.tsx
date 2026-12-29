@@ -3,6 +3,9 @@ import { useState, useRef, useEffect } from "react";
 import { Structure } from "./organization";
 import type { Tag } from "@desk/contracts";
 import { Building2 } from "lucide-react";
+import { Tools, Notices } from "./ticket-tools";
+import { Views, Pinned, columns, type FilterSet } from "./views";
+import { MessagesSquare } from "lucide-react";
 import { Security } from "./security";
 import { Surveys } from "./surveys";
 import { Automation, Deliveries } from "./operations";
@@ -59,6 +62,7 @@ const pages = [
   "صف ارسال",
   "امنیت و دسترسی",
   "ساختار و فرم‌ها",
+  "پاسخ‌های آماده",
 ];
 const icons = [
   Inbox,
@@ -72,6 +76,7 @@ const icons = [
   Send,
   ShieldCheck,
   Building2,
+  MessagesSquare,
 ];
 export default function Home() {
   const {
@@ -195,7 +200,34 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
     }, 220);
     return () => clearTimeout(timer);
   }, [query]);
+  const [extra, setExtra] = useState<FilterSet>({});
+  const [shown, display] = useState(Object.keys(columns));
+  function apply(
+    {
+      tag = "",
+      priority = "",
+      status = "",
+      view = "",
+      q = "",
+      take,
+      cursor,
+      ...more
+    }: FilterSet,
+    cols: string[],
+  ) {
+    setHistory([]);
+    pick(0);
+    setTag(tag);
+    setP(priority);
+    setS(status);
+    choose(Math.max(0, ["all", "mine", "unassigned", "overdue"].indexOf(view)));
+    search(q);
+    setTerm(q);
+    setExtra(more);
+    display(cols);
+  }
   const params = new URLSearchParams({
+    ...extra,
     view: (agent
       ? ["all", "mine", "unassigned", "overdue"]
       : ["all", "active", "finished"])[filter],
@@ -238,12 +270,18 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
     let changed = false;
     stream.onmessage = (e) => {
       if (e.data === "ping") return;
+      if (e.data.startsWith("view:")) {
+        if (Number(e.data.slice(5)) === current.current)
+          void revalidate("viewing/" + current.current);
+        return;
+      }
       changed ||= Number(e.data) === current.current;
       if (!wake)
         wake = setTimeout(() => {
           wake = undefined;
           void reload();
           void refreshCount();
+          void revalidate("notices");
           if (changed && current.current)
             void revalidate(threadPath(current.current));
           changed = false;
@@ -263,6 +301,8 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
   const props = { me, people, refresh, run, categories, services };
   function navigate(index: number) {
     go(index);
+    setExtra({});
+    display(Object.keys(columns));
     setTag("");
     setHistory([]);
     setTerm("");
@@ -309,6 +349,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                 (agent &&
                   (i === 2 ||
                     (i === 3 && me.permissions?.includes("reports")) ||
+                    (i === 11 && me.permissions?.includes("macros")) ||
                     (i === 7 && me.permissions?.includes("surveys")))) ||
                 me.role === "admin") && (
                 <button
@@ -386,6 +427,18 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
             >
               {railClosed ? <PanelRightOpen /> : <PanelRightClose />}
             </button>
+            {canRead && (
+              <Notices
+                run={run}
+                me={me}
+                openTicket={(id) => {
+                  navigate(0);
+                  search("#" + id);
+                  setTerm("#" + id);
+                  pick(id);
+                }}
+              />
+            )}
             <ThemeToggle />
             {canRead && (
               <button
@@ -431,7 +484,13 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                   </label>
                   <button
                     className={
-                      filters || priority || state || tag ? "current" : ""
+                      filters ||
+                      priority ||
+                      state ||
+                      tag ||
+                      Object.keys(extra).length
+                        ? "current"
+                        : ""
                     }
                     aria-label="فیلترها"
                     aria-expanded={filters}
@@ -481,8 +540,17 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                         ))}
                       </select>
                     )}
+                    {agent && (
+                      <Views
+                        {...props}
+                        apply={apply}
+                        current={{ ...Object.fromEntries(params), q: query }}
+                        showColumns={shown}
+                      />
+                    )}
                   </div>
                 )}
+                {agent && <Pinned apply={apply} />}
                 <div className="line tabs">
                   {tabs.map((tab, i) => (
                     <button
@@ -512,23 +580,31 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                     <Avatar name={t.customer} />
                     <div className="ticket-summary">
                       <div className="row">
-                        <bdi>{t.customer}</bdi>
+                        {shown.includes("customer") && <bdi>{t.customer}</bdi>}
                         {t.channel === "chat" && <MessageCircle />}
-                        <time>{age(t.updated)}</time>
+                        {shown.includes("time") && (
+                          <time>{age(t.updated)}</time>
+                        )}
                       </div>
                       <strong>
                         <bdi>{t.subject}</bdi>
                       </strong>
                       <div className="line">
-                        <span className={"badge " + t.status}>
-                          {status[t.status]}
-                        </span>
-                        <span className={"priority " + t.priority}>
-                          {priorities[t.priority]}
-                        </span>
-                        <bdi dir="ltr" className="ticket-id">
-                          #{fa(t.id)}
-                        </bdi>
+                        {shown.includes("status") && (
+                          <span className={"badge " + t.status}>
+                            {status[t.status]}
+                          </span>
+                        )}
+                        {shown.includes("priority") && (
+                          <span className={"priority " + t.priority}>
+                            {priorities[t.priority]}
+                          </span>
+                        )}
+                        {shown.includes("number") && (
+                          <bdi dir="ltr" className="ticket-id">
+                            #{fa(t.id)}
+                          </bdi>
+                        )}
                       </div>
                     </div>
                   </button>
@@ -593,6 +669,8 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
               </div>
             )}
           </div>
+        ) : page === 11 ? (
+          <Tools {...props} />
         ) : page === 10 && me.role === "admin" ? (
           <Structure {...props} />
         ) : page === 9 ? (

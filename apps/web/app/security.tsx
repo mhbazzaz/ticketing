@@ -9,6 +9,7 @@ const rights = {
   publish: "انتشار مقاله",
   approve: "تأیید درخواست",
   surveys: "مدیریت نظرسنجی",
+  macros: "مدیریت پاسخ‌های آماده",
 };
 export function Security({
   me,

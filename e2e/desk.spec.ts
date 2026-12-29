@@ -278,3 +278,37 @@ test("administrator configures a service field and applies a tag", async ({
   await page.getByLabel("فیلتر برچسب").selectOption({ label: tag });
   await expect(page.locator(".item")).toHaveCount(1);
 });
+test("agent inserts a macro, mentions a watcher and pins a view", async ({
+  page,
+}) => {
+  await login(
+    page,
+    process.env.ADMIN_EMAIL || "admin@desk.test",
+    process.env.ADMIN_PASSWORD!,
+  );
+  const title = "پیگیری " + Date.now();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "پاسخ‌های آماده" })
+    .click();
+  await page.locator("[name=title]").fill(title);
+  await page.locator("[name=body]").fill("سلام {{customer_name}}");
+  await page.getByRole("button", { name: "ذخیره پاسخ" }).click();
+  await expect(page.getByText(title, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "صندوق تیکت‌ها" }).click();
+  await page.locator(".compose").getByLabel("پاسخ‌های آماده").click();
+  await page.locator(".macro-row").filter({ hasText: title }).click();
+  await expect(page.locator(".compose textarea")).toHaveValue(/^سلام /);
+  await page.getByText("یادداشت داخلی", { exact: true }).click();
+  await page.locator(".compose textarea").fill("پیگیری @سارا");
+  await page.locator(".mention-list button").first().click();
+  await page.getByText("ثبت یادداشت", { exact: true }).click();
+  await expect(page.locator(".messages .note").last()).toContainText("پیگیری");
+  await page.getByLabel("فیلترها").click();
+  await page.getByText("نمای پیشرفته").click();
+  const dialog = page.locator("dialog");
+  await dialog.locator("[name=name]").fill(title);
+  await dialog.locator("[name=pinned]").check();
+  await dialog.getByText("اعمال نما").click();
+  await expect(page.locator(".pinned")).toContainText(title);
+});

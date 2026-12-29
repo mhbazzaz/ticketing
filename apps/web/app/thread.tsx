@@ -1,3 +1,4 @@
+import { InsertMacro, Teamwork, eligible } from "./ticket-tools";
 import type { IntakeField, Tag } from "@desk/contracts";
 import { Modal, Confirm } from "./modal";
 import { Feedback } from "./surveys";
@@ -272,6 +273,24 @@ export function Thread({
     me.role !== "customer" ? "tags" : null,
     (k: string) => api<Tag[]>(k),
   );
+  const { data: viewers = [] } = useSWR<{ id: number; name: string }[]>(
+    me.role === "customer" ? null : "viewing/" + id,
+    api,
+    { refreshInterval: 25000 },
+  );
+  useEffect(() => {
+    if (me.role === "customer") return;
+    const ping = () => {
+      if (!document.hidden && area.current?.offsetWidth)
+        void api("viewing/" + id, {}).catch(() => {});
+    };
+    const timer = setInterval(ping, 20000);
+    document.addEventListener("visibilitychange", ping);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", ping);
+    };
+  }, [me.role, id]);
   const [queued, setQueued] = useState(false);
   const path = "tickets/" + id;
   const { data, mutate, error } = useSWR<ThreadPage>(
@@ -289,6 +308,7 @@ export function Thread({
   const [note, setNote] = useState(false),
     [sending, setSending] = useState(false),
     [version, setVersion] = useState(0);
+  const [mentions, mention] = useState<Record<string, number[]>>({});
   const draftKey = id + (note ? "-private" : "-public");
   const text = drafts.get(draftKey) || "";
   function setText(value: string) {
@@ -303,6 +323,15 @@ export function Thread({
     const el = area.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [visible?.messages.at(-1)?.id, cursor]);
+  useEffect(() => {
+    if (!data || me.role === "customer" || !area.current) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting) && !document.hidden)
+        void api("viewing/" + id, {}).catch(() => {});
+    });
+    observer.observe(area.current);
+    return () => observer.disconnect();
+  }, [id, me.role, !!data]);
   if (!data) return <p>{error ? "خطا در دریافت تیکت" : "در حال دریافت…"}</p>;
   const { ticket: t } = data;
   const agent = me.role !== "customer";
@@ -334,7 +363,11 @@ export function Thread({
               t.channel
             ]}
           <span className={"badge " + t.status}>{status[t.status]}</span>
+          {agent && <Teamwork {...{ id, me, people, run }} />}
         </div>
+        {viewers.length > 0 && (
+          <small>در حال مشاهده · {viewers.map((v) => v.name).join("، ")}</small>
+        )}
         <h2>
           <bdi>{t.subject}</bdi>
         </h2>
@@ -578,10 +611,12 @@ export function Thread({
               await api(path + "/messages", {
                 body: text,
                 internal: note,
+                mentions: mentions[draftKey],
                 file: await attachment(form),
               });
               setHistory([]);
               saveDraft(draftKey, "", text);
+              mention((prev) => ({ ...prev, [draftKey]: [] }));
               setVersion((v) => v + 1);
               await Promise.all([mutate(), refresh()]);
             } finally {
@@ -614,6 +649,48 @@ export function Thread({
             </button>
           )}
         </div>
+        {agent && (
+          <div className="mention-list">
+            {(mentions[draftKey] || []).map((uid) => (
+              <button
+                key={uid}
+                type="button"
+                onClick={() =>
+                  mention({
+                    ...mentions,
+                    [draftKey]: mentions[draftKey].filter((x) => x !== uid),
+                  })
+                }
+              >
+                @{people.find((p) => p.id === uid)?.name} ×
+              </button>
+            ))}
+            {/@[^@\s]*$/.test(text) &&
+              people
+                .filter(
+                  (p) =>
+                    eligible(p) && p.name.includes(text.split("@").at(-1)!),
+                )
+                .slice(0, 5)
+                .map((p) => (
+                  <button
+                    type="button"
+                    key={p.id}
+                    onClick={() => {
+                      mention({
+                        ...mentions,
+                        [draftKey]: Array.from(
+                          new Set([...(mentions[draftKey] || []), p.id]),
+                        ),
+                      });
+                      setText(text.slice(0, text.lastIndexOf("@")));
+                    }}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+          </div>
+        )}
         <textarea
           dir={text ? "auto" : "rtl"}
           aria-label={note ? "متن یادداشت" : "متن پاسخ"}
@@ -630,12 +707,19 @@ export function Thread({
         <div className="row">
           <div className="line">
             <Upload disabled={sending} key={version + draftKey} />
+            {agent && (
+              <InsertMacro
+                ticket={t}
+                run={run}
+                insert={(body) => setText(text + body)}
+              />
+            )}
             {agent && articles.length > 0 && (
               <label className="upload">
                 <BookOpen />
-                پاسخ آماده
+                دانشنامه
                 <select
-                  aria-label="پاسخ آماده"
+                  aria-label="درج از دانشنامه"
                   value=""
                   onChange={(e) => setText(text + e.target.value)}
                 >

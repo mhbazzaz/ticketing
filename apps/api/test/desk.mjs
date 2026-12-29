@@ -716,3 +716,144 @@ test("intake validates answers and separates customer fields, staff tags and com
   await request("admin", "tags/" + tag.id, undefined, 200, "DELETE");
   assert.deepEqual((await request("agent", path)).ticket.tags, []);
 });
+test("canned replies, mentions, private views and notification delivery", async () => {
+  const payload = {
+    title: "introduction",
+    body: "{{agent_name}} {{customer_name}} {{ticket_id}} {{subject}}",
+    category: null,
+    tags: ["intro"],
+    active: true,
+  };
+  await request("tester", "macros", undefined, 403);
+  await request("agent", "macros", payload, 403);
+  const m = await request("admin", "macros", payload);
+  const { id } = await request("tester", "tickets", {
+    subject: "example",
+    body: "Hello",
+    priority: "high",
+    category: "مالی",
+  });
+  const text = await request("agent", "macros/" + m.id + "/render", {
+    ticket: id,
+  });
+  assert.equal(text.body, "agent tester " + id + " example");
+  await request("admin", "macros/" + m.id, undefined, 200, "DELETE");
+  const path = "tickets/" + id + "/messages";
+  const customer = await request("tester", "me");
+  await request("tester", path, { body: "no", mentions: [agent.id] }, 403);
+  await request("admin", path, { body: "no", mentions: [customer.id] }, 400);
+  await request("agent", "preferences", { inbox: true, mail: true });
+  await request("admin", path, {
+    body: "internal",
+    internal: true,
+    mentions: [agent.id, agent.id],
+  });
+  await request("tester", "collaboration/" + id, undefined, 403);
+  assert.deepEqual((await request("agent", "collaboration/" + id)).watchers, [
+    agent.id,
+  ]);
+  assert.ok(
+    (await request("agent", "notices")).items.some(
+      (n) => n.ticket === id && n.body.includes("نام برده"),
+    ),
+  );
+  assert.ok(
+    !(await request("tester", "notices")).items.some((n) =>
+      n.body.includes("نام برده"),
+    ),
+  );
+  assert.equal(
+    (
+      await db.query(
+        "select id from outbox where payload->>'ticket'=$1 and payload->>'to'=$2",
+        [String(id), agent.email],
+      )
+    ).rowCount,
+    1,
+  );
+  await request("agent", "preferences", { inbox: true, mail: false });
+  const data = {
+    name: prefix,
+    team: null,
+    columns: ["number"],
+    pinned: true,
+    filters: { category: "مالی", sort: "oldest", priority: "high" },
+  };
+  const v = await request("agent", "views", data);
+  assert.ok(
+    !(await request("admin", "views")).views.some((x) => x.id === v.id),
+  );
+  await request("admin", "views/" + v.id, undefined, 404, "DELETE");
+  await request("agent", "views", { ...data, id: v.id, name: "new view" });
+  await request("agent", "views/" + v.id, undefined, 200, "DELETE");
+  assert.ok(
+    (
+      await request(
+        "agent",
+        "tickets/queue?" + new URLSearchParams(data.filters),
+      )
+    ).items.some((t) => t.id === id),
+  );
+});
+test("concurrent maintenance sends one reminder and closes a resolved ticket once", async () => {
+  const { id } = await request("tester", "tickets", {
+    subject: "automation",
+    body: "test",
+    priority: "normal",
+    category: "مالی",
+  });
+  const a = await request("agent", "activities/" + id, {
+    kind: "meeting",
+    person: agent.id,
+    title: "meeting",
+    due: new Date(Date.now() + 3600000).toISOString(),
+    reminder: new Date(Date.now() - 1000).toISOString(),
+  });
+  await request("admin", "closing", { waiting: null, resolved: 1 });
+  try {
+    await db.query(
+      "update tickets set status='resolved',updated=now()-interval '2 hours' where id=$1",
+      [id],
+    );
+    await Promise.all([
+      request("admin", "automation/check", {}),
+      request("admin", "automation/check", {}),
+    ]);
+    assert.equal(
+      (await request("agent", "tickets/" + id)).ticket.status,
+      "closed",
+    );
+    assert.equal(
+      (await request("agent", "notices")).items.filter(
+        (n) => n.ticket === id && n.body.includes("یادآوری"),
+      ).length,
+      1,
+    );
+    assert.equal(
+      (
+        await db.query("select id from messages where ticket=$1 and internal", [
+          id,
+        ])
+      ).rowCount,
+      1,
+    );
+    await request("agent", "activity/" + a.id + "/done", {});
+  } finally {
+    await request("admin", "closing", { waiting: null, resolved: null });
+  }
+});
+test("staff presence excludes the viewer and is hidden from customers", async () => {
+  const ticket = key.split("/").at(-1);
+  await request("tester", "viewing/" + ticket, undefined, 403);
+  await request("agent", "viewing/" + ticket, {});
+  assert.ok(
+    (await request("admin", "viewing/" + ticket)).some(
+      (p) => p.id === agent.id,
+    ),
+  );
+  assert.ok(
+    !(await request("agent", "viewing/" + ticket)).some(
+      (p) => p.id === agent.id,
+    ),
+  );
+});

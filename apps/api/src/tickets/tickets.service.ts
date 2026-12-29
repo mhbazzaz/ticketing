@@ -1,3 +1,4 @@
+import { watch } from "./tools";
 import { saveAnswers } from "../organization";
 import {
   Injectable,
@@ -118,7 +119,7 @@ export class Tickets {
   async reply(u: User, key: number, data: unknown) {
     this.authorize(u);
     const m = parse(message, data);
-    if (m.internal) staff(u);
+    if (m.internal || m.mentions?.length) staff(u);
     return this.repo.transaction(async (db) => {
       const t = await this.repo.get(db, u, key, true);
       if (
@@ -127,7 +128,13 @@ export class Tickets {
         ["pending", "rejected"].includes(t.approval)
       )
         throw new ConflictException();
+      if (m.mentions?.length) await watch(db, key, m.mentions, true);
       await this.repo.append(db, key, u.id, m);
+      if (!m.internal && u.role !== "customer")
+        await db.query("select desk_notice($1,$2,'پاسخ جدید دریافت کردید')", [
+          t.owner,
+          key,
+        ]);
       if (!m.internal) {
         await this.repo.onReply(db, key, u.role === "customer");
         if (u.role !== "customer") await this.repo.enqueue(db, key, m.body);

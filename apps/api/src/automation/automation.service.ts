@@ -11,6 +11,7 @@ export class AutomationService {
     if (this.running) return;
     this.running = true;
     try {
+      await this.repo.scheduled();
       for (let n = 0; n < 20; n++) {
         if ((await this.repo.escalate()) !== 250) break;
       }
@@ -49,6 +50,9 @@ export class AutomationService {
   }
   async check(u: User) {
     staff(u, true);
-    return { count: await this.repo.escalate() };
+    return {
+      count: await this.repo.escalate(),
+      closed: await this.repo.scheduled(),
+    };
   }
 }

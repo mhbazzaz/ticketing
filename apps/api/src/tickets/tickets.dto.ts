@@ -13,10 +13,11 @@ export const patch = fields
   .strict();
 export const message = z.object({
   body,
+  mentions: z.array(id).max(25).optional(),
   internal: z.boolean().default(false),
   file: z.object({ name: title, data: z.base64().max(2800000) }).optional(),
 });
-export const create = message.omit({ internal: true }).extend({
+export const create = message.omit({ internal: true, mentions: true }).extend({
   subject: title,
   category: title,
   priority,
@@ -32,7 +33,27 @@ export const score = z.object({ score: id.max(5) });
 export type Message = z.infer<typeof message>;
 export type Create = z.infer<typeof create>;
 const pageSize = z.coerce.number().int().min(1).max(100);
+const num = z.coerce.number().int().min(1).max(2147483647).optional();
 export const queue = z.object({
+  category: title.optional(),
+  channel: title.optional(),
+  team: num,
+  company: num,
+  agent: num,
+  field: num,
+  value: z.string().max(4000).optional(),
+  approval: z.enum(["none", "pending", "approved", "rejected"]).optional(),
+  sla: z.enum(["soon", "overdue", "ok"]).optional(),
+  attachment: z.literal("yes").optional(),
+  waiting: z.literal("yes").optional(),
+  unassigned: z.literal("yes").optional(),
+  createdFrom: z.iso.date().optional(),
+  createdTo: z.iso.date().optional(),
+  updatedFrom: z.iso.date().optional(),
+  updatedTo: z.iso.date().optional(),
+  resolvedFrom: z.iso.date().optional(),
+  resolvedTo: z.iso.date().optional(),
+  sort: z.enum(["recent", "oldest"]).default("recent"),
   take: pageSize.default(50),
   tag: z.coerce.number().int().positive().max(2147483647).optional(),
   cursor: z.string().max(64).optional(),

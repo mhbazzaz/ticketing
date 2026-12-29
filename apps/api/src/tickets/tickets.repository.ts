@@ -21,6 +21,65 @@ export class TicketsRepository {
           bind(input.tag) +
           ")",
       );
+    if (u.role !== "customer") {
+      if (input.company) clauses.push("u.company=" + bind(input.company));
+      if (input.team)
+        clauses.push(
+          "exists(select from service_routes r where r.category=t.category and r.team=" +
+            bind(input.team) +
+            ")",
+        );
+      if (input.field)
+        clauses.push(
+          "exists(select from field_values v where v.ticket=t.id and v.field=" +
+            bind(input.field) +
+            (input.value ? " and v.answer=" + bind(input.value) : "") +
+            ")",
+        );
+      if (input.agent) clauses.push("t.agent=" + bind(input.agent));
+      if (input.approval) clauses.push("t.approval=" + bind(input.approval));
+      if (input.attachment)
+        clauses.push(
+          "exists(select from messages where ticket=t.id and attachment is not null)",
+        );
+      if (input.waiting) clauses.push("t.status='waiting'");
+      if (input.unassigned) clauses.push("t.agent is null");
+      if (input.sla) {
+        const due =
+          "least(case when answered is null then due end,next_due,resolve_due)";
+        clauses.push(
+          "status not in ('resolved','closed')",
+          due +
+            {
+              overdue: "<now()",
+              soon: " between now() and now()+interval '1 hour'",
+              ok: ">now()+interval '1 hour'",
+            }[input.sla],
+        );
+      }
+      for (const k of ["created", "updated", "resolved"] as const) {
+        const col = k === "resolved" ? "t.resolved_at" : "t." + k;
+        const a = input[`${k}From`],
+          b = input[`${k}To`];
+        if (a)
+          clauses.push(
+            col +
+              ">=(" +
+              bind(a) +
+              "::date::timestamp at time zone 'Asia/Tehran')",
+          );
+        if (b)
+          clauses.push(
+            col +
+              "<((" +
+              bind(b) +
+              "::date+1)::timestamp at time zone 'Asia/Tehran')",
+          );
+      }
+    }
+    if (input.channel) clauses.push("t.channel=" + bind(input.channel));
+    if (input.category) clauses.push("t.category=" + bind(input.category));
+    const dir = input.sort === "oldest" ? "asc" : "desc";
     if (input.status) clauses.push("t.status=" + bind(input.status));
     if (input.priority) clauses.push("t.priority=" + bind(input.priority));
     if (input.view === "mine") clauses.push("t.agent=" + bind(u.id));
@@ -33,7 +92,9 @@ export class TicketsRepository {
       clauses.push(
         "least(case when answered is null then due end,next_due,resolve_due)<statement_timestamp()",
       );
-    if (input.q) {
+    if (/^#[0-9]{1,10}$/.test(input.q))
+      clauses.push("t.id=" + bind(input.q.slice(1)) + "::bigint");
+    else if (input.q) {
       const term = bind(
         input.q
           .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 1776))
@@ -45,14 +106,16 @@ export class TicketsRepository {
     }
     if (after)
       clauses.push(
-        "(updated,t.id)<(" +
+        "(updated,t.id)" +
+          (dir === "asc" ? ">" : "<") +
+          "(" +
           bind(after.time) +
           "::timestamptz," +
           bind(after.id) +
           ")",
       );
     const { rows } = await this.db.query<Ticket & { stamp: string }>(
-      `select t.*,u.name customer,to_char(updated at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') stamp from tickets t join users u on u.id=t.owner where ${clauses.join(" and ")} order by updated desc,t.id desc limit ${bind(input.take + 1)}`,
+      `select t.*,u.name customer,to_char(updated at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') stamp from tickets t join users u on u.id=t.owner where ${clauses.join(" and ")} order by updated ${dir},t.id ${dir} limit ${bind(input.take + 1)}`,
       values,
     );
     const last = rows[input.take - 1];
@@ -179,6 +242,11 @@ from (select 1) a left join rules r on r.category=$2 returning id`,
     return ticket;
   }
   async onReply(db: Connection, key: number, customer: boolean) {
+    if (customer)
+      await db.query(
+        "select desk_notice(p,$1,'مشتری پاسخ داد') from (select agent p from tickets where id=$1 union select person from watchers where ticket=$1) a where p is not null",
+        [key],
+      );
     await db.query(
       `update tickets set updated=statement_timestamp(),status=case when $2 then 'open' else 'waiting' end,score=null,
 resolved_at=null,

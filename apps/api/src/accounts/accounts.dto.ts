@@ -16,7 +16,15 @@ export const reset = z.object({ token: z.string().length(64), password });
 export const access = z.object({
   permissions: z
     .array(
-      z.enum(["tickets", "assign", "publish", "reports", "approve", "surveys"]),
+      z.enum([
+        "tickets",
+        "assign",
+        "publish",
+        "reports",
+        "approve",
+        "surveys",
+        "macros",
+      ]),
     )
-    .max(6),
+    .max(7),
 });

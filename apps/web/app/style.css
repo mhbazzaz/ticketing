@@ -1991,3 +1991,63 @@ html[data-theme="dark"] textarea::placeholder {
 .filters select {
   flex: 1 1 115px;
 }
+.bell {
+  position: relative;
+}
+.bell[data-unread="true"]:after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+.macro-row {
+  flex-direction: column;
+  align-items: start;
+  text-align: start;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+}
+.macro-row small {
+  white-space: pre-wrap;
+}
+.mention-list,
+.pinned {
+  display: flex;
+  gap: 6px;
+  overflow: auto;
+}
+.mention-list button,
+.pinned button,
+.tools .advanced {
+  background: var(--tint);
+  color: var(--brand);
+  white-space: nowrap;
+  padding: 4px 8px;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.modal [data-unread="true"] {
+  background: var(--tint);
+}
+@media (max-width: 480px) {
+  .top .line {
+    gap: 4px;
+  }
+  .top button:not(.primary),
+  .top .primary {
+    padding: 5px;
+    width: 32px;
+    height: 34px;
+  }
+  .top h1 {
+    font-size: 15px;
+  }
+  .compose .row > .line {
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+}

@@ -90,3 +90,9 @@ See [deployment and provider setup](docs/deployment.md) and [tested scope and li
 Admins can open **ساختار و فرم‌ها** to define colored tags, service fields, customer companies, teams, shifts and service routing. Staff can add or remove a tag in a ticket, filter the queue by tag and group reports by tag. Tickets with multiple tags contribute once to each matching group.
 
 Use **شیفت‌های کاری** for weekly local hours. Assign a shift to a team or service under **تیم و شیفت خدمات**. An explicit service shift takes precedence over a team shift. Unconfigured services retain the existing SLA policy. Saving an existing team or shift name replaces that configuration.
+
+## Ticket operations
+
+Use **پاسخ‌های آماده** to manage templates with the macros permission. The composer can insert templates and knowledge text separately. Select a staff member after typing @ to notify them without embedding staff details in the public text. Open the collaboration button beside the ticket status to manage watchers and activities. The bell opens reminders, notices and delivery preferences.
+
+Choose **فیلترها** then **نمای پیشرفته** for date, organization, deadline, attachment and custom answer filters. A named view saves the current search, filters, order and displayed columns. Share it with a team you belong to or keep it private. A pinned view appears above the queue. An exact ticket number can be searched with a leading #.

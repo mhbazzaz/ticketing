@@ -120,62 +120,66 @@ export function JalaliDate({
       )}
       {open &&
         createPortal(
-        <div
-          className="jalali-pop"
-          role="dialog"
-          aria-label={label}
-          ref={pop}
-          style={{ top: box.top, left: box.left, width: box.width }}
-        >
-          <div className="jalali-nav">
-            <button type="button" aria-label="ماه بعد" onClick={() => shift(1)}>
-              <ChevronLeft />
-            </button>
-            <strong>
-              {jalaliMonths[cursor.jm - 1]}{" "}
-              {cursor.jy.toLocaleString("fa-IR", { useGrouping: false })}
-            </strong>
-            <button
-              type="button"
-              aria-label="ماه قبل"
-              onClick={() => shift(-1)}
-            >
-              <ChevronRight />
-            </button>
-          </div>
-          <div className="jalali-week">
-            {jalaliWeekdays.map((d) => (
-              <span key={d}>{d}</span>
-            ))}
-          </div>
-          <div className="jalali-grid">
-            {Array.from({ length: pad }, (_, i) => (
-              <span key={"p" + i} />
-            ))}
-            {Array.from({ length: days }, (_, i) => {
-              const jd = i + 1;
-              const iso = isoFromJalali(cursor.jy, cursor.jm, jd);
-              return (
-                <button
-                  type="button"
-                  key={iso}
-                  className={
-                    (iso === value ? "picked " : "") +
-                    (iso === today ? "today" : "")
-                  }
-                  onClick={() => {
-                    setValue(iso);
-                    setOpen(false);
-                  }}
-                >
-                  {jd.toLocaleString("fa-IR", { useGrouping: false })}
-                </button>
-              );
-            })}
-          </div>
-        </div>,
-        document.body,
-      )}
+          <div
+            className="jalali-pop"
+            role="dialog"
+            aria-label={label}
+            ref={pop}
+            style={{ top: box.top, left: box.left, width: box.width }}
+          >
+            <div className="jalali-nav">
+              <button
+                type="button"
+                aria-label="ماه بعد"
+                onClick={() => shift(1)}
+              >
+                <ChevronLeft />
+              </button>
+              <strong>
+                {jalaliMonths[cursor.jm - 1]}{" "}
+                {cursor.jy.toLocaleString("fa-IR", { useGrouping: false })}
+              </strong>
+              <button
+                type="button"
+                aria-label="ماه قبل"
+                onClick={() => shift(-1)}
+              >
+                <ChevronRight />
+              </button>
+            </div>
+            <div className="jalali-week">
+              {jalaliWeekdays.map((d) => (
+                <span key={d}>{d}</span>
+              ))}
+            </div>
+            <div className="jalali-grid">
+              {Array.from({ length: pad }, (_, i) => (
+                <span key={"p" + i} />
+              ))}
+              {Array.from({ length: days }, (_, i) => {
+                const jd = i + 1;
+                const iso = isoFromJalali(cursor.jy, cursor.jm, jd);
+                return (
+                  <button
+                    type="button"
+                    key={iso}
+                    className={
+                      (iso === value ? "picked " : "") +
+                      (iso === today ? "today" : "")
+                    }
+                    onClick={() => {
+                      setValue(iso);
+                      setOpen(false);
+                    }}
+                  >
+                    {jd.toLocaleString("fa-IR", { useGrouping: false })}
+                  </button>
+                );
+              })}
+            </div>
+          </div>,
+          root.current?.closest("dialog") ?? document.body,
+        )}
     </div>
   );
 }

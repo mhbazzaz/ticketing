@@ -31,6 +31,10 @@ async function migrate() {
  grant delete on sessions,articles,rules,services,holidays,flows to desk_runtime;
  grant select,insert,update on companies,teams,shifts,members,service_routes,tags,ticket_tags,fields,field_values to desk_runtime;
  grant delete on members,tags,ticket_tags to desk_runtime;
+ grant select,insert,update on macros,saved_views,watchers,activities,notices,preferences,closing_policy to desk_runtime;
+ grant delete on macros,saved_views,watchers to desk_runtime;
+ grant select,insert on missed_deadlines to desk_runtime;
+ grant select,insert,update on viewing to desk_runtime;
  grant usage on all sequences in schema public to desk_runtime`);
     });
   } finally {
