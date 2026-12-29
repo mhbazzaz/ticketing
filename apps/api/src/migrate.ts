@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { sql as statement } from "drizzle-orm";
 import { Database } from "./core";
 import { z } from "zod";
 
@@ -12,19 +13,20 @@ async function migrate() {
   try {
     await pool.migrate();
     await pool.transaction(async (db) => {
-      await db.query("select pg_advisory_xact_lock(716812)");
+      await db.execute(statement`select pg_advisory_xact_lock(716812)`);
       const exists = (
-        await db.query("select 1 from pg_roles where rolname='desk_runtime'")
+        await db.execute(
+          statement`select 1 from pg_roles where rolname='desk_runtime'`,
+        )
       ).rowCount;
       const verb = exists ? "ALTER" : "CREATE";
       const sql = (
-        await db.query(
-          "select format('%s ROLE desk_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD %L', $1::text,$2::text) as ddl",
-          [verb, password],
+        await db.execute<{ ddl: string }>(
+          statement`select format('%s ROLE desk_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD %L', ${verb}::text,${password}::text) as ddl`,
         )
       ).rows[0].ddl;
-      await db.query(sql);
-      await db.query(`grant usage on schema public to desk_runtime;
+      await db.execute(statement.raw(sql));
+      await db.execute(statement`grant usage on schema public to desk_runtime;
  revoke all privileges on users,sessions,tickets,messages,articles,rules,services,holidays,flows,surveys,answers,intake,destinations,outbox from desk_runtime;
  grant select,insert on users,sessions,tickets,messages,articles,rules,services,holidays,flows,surveys,answers,intake,destinations,outbox to desk_runtime;
  grant update on users,sessions,tickets,articles,rules,services,flows,surveys,intake,outbox to desk_runtime;
@@ -51,7 +53,7 @@ grant select,insert,delete on oidc_requests to desk_runtime;
  grant usage on all sequences in schema public to desk_runtime`);
     });
   } finally {
-    await pool.end();
+    await pool.onModuleDestroy();
   }
 }
 migrate().catch(() => {

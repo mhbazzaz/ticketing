@@ -1,108 +1,110 @@
-import {
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from "@nestjs/common";
+import { ConflictException, Injectable } from "@nestjs/common";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { AbstractRepository, one } from "../core";
+import { articles, flows, rules, services, tickets } from "../database/schema";
 import * as dto from "./workspace.dto";
-import { Database, one } from "../core";
 @Injectable()
-export class WorkspaceRepository {
-  constructor(private db: Database) {}
-  async services(uid: number | null) {
-    return (
-      await this.db.query(
-        "select * from services where ($1::int is null or form_allowed($1,$1,category)) and not exists(select from companies c join users u on u.company=c.id where u.id=$1 and cardinality(c.services)>0 and not category=any(c.services)) order by category",
-        [uid],
+export class WorkspaceRepository extends AbstractRepository {
+  services(uid: number | null) {
+    return this.orm
+      .select()
+      .from(services)
+      .where(
+        sql`(${uid}::int is null or form_allowed(${uid},${uid},${services.category})) and not exists(select from companies c join users u on u.company=c.id where u.id=${uid} and cardinality(c.services)>0 and not ${services.category}=any(c.services))`,
       )
-    ).rows;
+      .orderBy(services.category);
   }
   async service(s: z.infer<typeof dto.service>) {
-    return this.db.transaction(async (db) => {
-      await db.query("select pg_advisory_xact_lock(716813)");
-      const result = await db.query(
-        "insert into services(category,description,field) values($1,$2,$3) on conflict do nothing returning category",
-        [s.category, s.description, s.field],
-      );
-      if (!result.rowCount)
+    return this.transaction(async (db) => {
+      await db.execute(sql`select pg_advisory_xact_lock(716813)`);
+      const [result] = await db
+        .insert(services)
+        .values(s)
+        .onConflictDoNothing()
+        .returning({ category: services.category });
+      if (!result)
         throw new ConflictException("خدمتی با این نام از قبل وجود دارد");
-      return result.rows[0];
+      return result;
     });
   }
   updateService(current: string, s: z.infer<typeof dto.service>) {
-    return this.db.transaction(async (db) => {
-      await db.query("select pg_advisory_xact_lock(716813)");
-      const found = await db.query(
-        "select category from services where category=$1 for update",
-        [current],
+    return this.transaction(async (db) => {
+      await db.execute(sql`select pg_advisory_xact_lock(716813)`);
+      await this.required(
+        db
+          .select({ category: services.category })
+          .from(services)
+          .where(eq(services.category, current))
+          .for("update"),
       );
-      if (!found.rowCount) throw new NotFoundException();
       if (s.category !== current) {
-        const clash = await db.query(
-          "select 1 from services where category=$1",
-          [s.category],
-        );
-        if (clash.rowCount)
+        const [clash] = await db
+          .select()
+          .from(services)
+          .where(eq(services.category, s.category));
+        if (clash)
           throw new ConflictException("خدمتی با این نام از قبل وجود دارد");
-        await db.query("update tickets set category=$1 where category=$2", [
-          s.category,
-          current,
-        ]);
-        await db.query("update articles set category=$1 where category=$2", [
-          s.category,
-          current,
-        ]);
-        await db.query("update rules set category=$1 where category=$2", [
-          s.category,
-          current,
-        ]);
+
+        for (const table of [tickets, articles, rules])
+          await db
+            .update(table)
+            .set({ category: s.category })
+            .where(eq(table.category, current));
       }
-      return one<{ category: string }>(
-        db,
-        "update services set category=$1,description=$2,field=$3 where category=$4 returning category",
-        [s.category, s.description, s.field, current],
+      return this.required(
+        db
+          .update(services)
+          .set(s)
+          .where(eq(services.category, current))
+          .returning({ category: services.category }),
       );
     });
   }
   removeService(category: string) {
-    return this.db.transaction(async (db) => {
-      const found = await db.query(
-        "select category from services where category=$1 for update",
-        [category],
+    return this.transaction(async (db) => {
+      await this.required(
+        db
+          .select({ category: services.category })
+          .from(services)
+          .where(eq(services.category, category))
+          .for("update"),
       );
-      if (!found.rowCount) throw new NotFoundException();
-      const used = await db.query(
-        "select 1 from tickets where category=$1 limit 1",
-        [category],
-      );
-      if (used.rowCount)
+      const [used] = await db
+        .select({ id: tickets.id })
+        .from(tickets)
+        .where(eq(tickets.category, category))
+        .limit(1);
+      if (used)
         throw new ConflictException(
           "این خدمت در تیکت‌ها استفاده شده و حذف نمی‌شود",
         );
-      await db.query("delete from flows where category=$1", [category]);
-      await db.query("delete from rules where category=$1", [category]);
-      return one<{ category: string }>(
-        db,
-        "delete from services where category=$1 returning category",
-        [category],
+
+      await db.delete(flows).where(eq(flows.category, category));
+      await db.delete(rules).where(eq(rules.category, category));
+      return this.required(
+        db
+          .delete(services)
+          .where(eq(services.category, category))
+          .returning({ category: services.category }),
       );
     });
   }
-  async rules() {
-    return (await this.db.query("select * from rules")).rows;
+  rules() {
+    return this.orm.select().from(rules);
   }
   rule(r: z.infer<typeof dto.rule>) {
     return one<{ category: string }>(
-      this.db,
-      "insert into rules(category,agent,hours,followup,resolution,calendar) select $1,id,$3,$4,$5,$6 from users where id=$2 and role!='customer' on conflict(category) do update set agent=$2,hours=$3,followup=$4,resolution=$5,calendar=$6 returning category",
-      [r.category, r.agent, r.hours, r.followup, r.resolution, r.calendar],
+      this.orm,
+      sql`insert into rules(category,agent,hours,followup,resolution,calendar) select ${r.category},id,${r.hours},${r.followup},${r.resolution},${r.calendar} from users where id=${r.agent} and role!='customer' on conflict(category) do update set agent=${r.agent},hours=${r.hours},followup=${r.followup},resolution=${r.resolution},calendar=${r.calendar} returning category`,
     );
   }
   removeRule(category: string) {
-    return one<{ category: string }>(
-      this.db,
-      "delete from rules where category=$1 returning category",
-      [category],
+    return this.required(
+      this.orm
+        .delete(rules)
+        .where(eq(rules.category, category))
+        .returning({ category: rules.category }),
     );
   }
 }

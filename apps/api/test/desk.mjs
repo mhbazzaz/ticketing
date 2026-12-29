@@ -1,3 +1,9 @@
+import { GovernanceRepository } from "../dist/accounts/governance.repository.js";
+import { drizzle } from "drizzle-orm/node-postgres";
+function testDatabase(client) {
+  const orm = drizzle(client);
+  return { orm, transaction: (fn) => orm.transaction(fn) };
+}
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -447,7 +453,7 @@ test("SMTP strategy delivers through local server, clears payload and retries fa
           ],
         )
       ).rows[0].id;
-      const local = new ChannelsRepository(conn);
+      const local = new ChannelsRepository(testDatabase(conn));
       const send = new OutboxService(local);
       delete process.env.MAIL_FROM;
       await send.drain();
@@ -531,8 +537,8 @@ test("outbox workers skip locked jobs and stale completion cannot overwrite a ne
     ).rows.map((r) => r.id);
     await c.query("begin");
     await d.query("begin");
-    const a = new ChannelsRepository(c),
-      b = new ChannelsRepository(d);
+    const a = new ChannelsRepository(testDatabase(c)),
+      b = new ChannelsRepository(testDatabase(d));
     const first = await a.claim(),
       second = await b.claim();
     assert.deepEqual([first.id, second.id], ids);
@@ -568,8 +574,8 @@ test("service field stays stable during ticket creation while other readers proc
   const reader = await db.connect();
   try {
     await reader.query("begin");
-    const repo = new TicketsRepository(db);
-    await repo.customer(reader, ticket.owner, prefix);
+    const repo = new TicketsRepository(testDatabase(db));
+    await repo.customer(drizzle(reader), ticket.owner, prefix);
     await db.query("select from services where category=$1 for share nowait", [
       prefix,
     ]);
@@ -1256,7 +1262,7 @@ test("MIME parsing and outbound bridges use local fakes", async () => {
     return new Response();
   }).send({ id: "42", kind: "pbx", payload: { to: "+989121112222" } });
   process.env.KAVENEGAR_KEY = prefix;
-  const k = new Kavenegar(db, async () =>
+  const k = new Kavenegar(new ChannelsRepository(testDatabase(db)), async () =>
     Response.json({
       return: { status: 200 },
       entries: [{ messageid: 7, status: 10 }],
@@ -1357,16 +1363,19 @@ test("signed subscription fails closed then retries with stable ID", async () =>
   ).rows[0];
   assert.equal(job.payload.endpoint, id);
   let attempts = 0;
-  const delivery = new Subscription(db, async (url, r) => {
-    const data = JSON.parse(r.body);
-    assert.equal(data.id, job.id);
-    assert.equal(
-      sign(prefix, r.headers["x-time"], data),
-      r.headers["x-signature"],
-    );
-    assert.equal(data.body, undefined);
-    return new Response(null, { status: ++attempts === 1 ? 503 : 204 });
-  });
+  const delivery = new Subscription(
+    new ChannelsRepository(testDatabase(db)),
+    async (url, r) => {
+      const data = JSON.parse(r.body);
+      assert.equal(data.id, job.id);
+      assert.equal(
+        sign(prefix, r.headers["x-time"], data),
+        r.headers["x-signature"],
+      );
+      assert.equal(data.body, undefined);
+      return new Response(null, { status: ++attempts === 1 ? 503 : 204 });
+    },
+  );
   await assert.rejects(delivery.send(job));
   await delivery.send(job);
   assert.equal(attempts, 2);
@@ -1388,7 +1397,7 @@ test("directory sync maps contacts without granting staff rights", async () => {
       return { searchEntries: [{ dn, mail, displayName: "Directory agent" }] };
     },
   }));
-  const repo = { transaction: (fn) => fn(db) };
+  const repo = new GovernanceRepository(testDatabase(db));
   assert.equal((await directory.sync(repo)).synced, 1);
   assert.ok(await directory.verify(dn, prefix));
   assert.equal(await directory.verify(dn, "bad"), false);
@@ -1497,7 +1506,7 @@ test("OIDC uses the linked agent and consumes the challenge once", async () => {
     process.env.OIDC_ISSUER,
     subject,
   ]);
-  const repo = new AccountsRepository({ transaction: (fn) => fn(db) });
+  const repo = new AccountsRepository(testDatabase(db));
   let state;
   const provider = {
     authorization: async (url, s) => {
@@ -1510,7 +1519,7 @@ test("OIDC uses the linked agent and consumes the challenge once", async () => {
       return subject;
     },
   };
-  const sso = new Sso(db, repo, provider);
+  const sso = new Sso(repo, provider);
   const cookies = {},
     res = {
       cookie(k, v) {

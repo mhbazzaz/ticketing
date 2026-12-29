@@ -1,6 +1,6 @@
-import { checkContract } from "../portal";
-import { watch } from "./tools";
-import { saveAnswers } from "../organization";
+import { checkContract } from "../portal.repository";
+import { watch } from "./tools.repository";
+import { saveAnswers } from "../organization.repository";
 import {
   Injectable,
   BadRequestException,
@@ -93,13 +93,7 @@ export class Tickets {
   ) {
     if (
       !provider &&
-      !(
-        await db.query("select form_allowed($1,$2,$3) ok", [
-          author,
-          owner,
-          input.category,
-        ])
-      ).rows[0].ok
+      !(await this.repo.formAllowed(db, author, owner, input.category))
     )
       throw new BadRequestException("فرم در دسترس نیست");
     const service = await this.repo.customer(db, owner, input.category);
@@ -109,11 +103,7 @@ export class Tickets {
       ...input,
       channel: provider || input.channel,
     });
-    if (label)
-      await db.query("insert into ticket_tags values($1,$2)", [
-        ticket.id,
-        label,
-      ]);
+    if (label) await this.repo.tag(db, ticket.id, label);
     if (!provider)
       await saveAnswers(
         db,
@@ -133,10 +123,9 @@ export class Tickets {
       internal: false,
     });
 
-    if (!provider)
-      await db.query("select run_engine($1,'created')", [ticket.id]);
+    if (!provider) await this.repo.runEngine(db, ticket.id, "created");
     if (input.channel === "chat")
-      await db.query("select run_engine($1,'chat')", [ticket.id]);
+      await this.repo.runEngine(db, ticket.id, "chat");
     return ticket;
   }
   async follow(
@@ -148,7 +137,7 @@ export class Tickets {
   ) {
     await this.repo.append(db, key, owner, { body, file, internal: false });
     await this.repo.onReply(db, key, true);
-    await db.query("select run_engine($1,'reply')", [key]);
+    await this.repo.runEngine(db, key, "reply");
   }
   async reply(u: User, key: number, data: unknown) {
     this.authorize(u);
@@ -165,15 +154,12 @@ export class Tickets {
       if (m.mentions?.length) await watch(db, key, m.mentions, true);
       await this.repo.append(db, key, u.id, m);
       if (!m.internal && u.role !== "customer")
-        await db.query("select desk_notice($1,$2,'پاسخ جدید دریافت کردید')", [
-          t.owner,
-          key,
-        ]);
+        await this.repo.notifyReply(db, t.owner, key);
       if (!m.internal) {
         await this.repo.onReply(db, key, u.role === "customer");
         if (u.role !== "customer") await this.repo.enqueue(db, key, m.body);
       }
-      await db.query("select run_engine($1,'reply')", [key]);
+      await this.repo.runEngine(db, key, "reply");
       return { id: key };
     });
   }
@@ -196,12 +182,8 @@ export class Tickets {
         throw new ConflictException();
       if (change.tags) {
         const tags = [...new Set(change.tags)];
-        await db.query("delete from ticket_tags where ticket=$1", [key]);
-        const result = await db.query(
-          "insert into ticket_tags select $1,id from tags where id=any($2)",
-          [key, tags],
-        );
-        if (result.rowCount !== tags.length) throw new BadRequestException();
+        if ((await this.repo.replaceTags(db, key, tags)) !== tags.length)
+          throw new BadRequestException();
       }
       const assignee = await this.repo.change(db, key, t, change.category);
       await this.repo.append(db, key, u.id, {
@@ -219,11 +201,9 @@ export class Tickets {
             )
             .join(" / "),
       });
-      await db.query("select run_engine($1,'updated')", [key]);
-      if (t.agent !== old.agent)
-        await db.query("select run_engine($1,'assigned')", [key]);
-      if (t.status !== old.status)
-        await db.query("select run_engine($1,'status')", [key]);
+      await this.repo.runEngine(db, key, "updated");
+      if (t.agent !== old.agent) await this.repo.runEngine(db, key, "assigned");
+      if (t.status !== old.status) await this.repo.runEngine(db, key, "status");
       return { id: key };
     });
   }

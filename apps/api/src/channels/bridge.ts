@@ -9,65 +9,12 @@ import {
   UnauthorizedException,
   ForbiddenException,
 } from "@nestjs/common";
-import {
-  Current,
-  Database,
-  User,
-  staff,
-  permit,
-  id,
-  body,
-  title,
-  parse,
-  one,
-} from "../core";
+import { Current, User, staff, permit, body, title, parse } from "../core";
 import { z } from "zod";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { ChannelsService } from "./channels.service";
-export const phone = z.string().regex(/^\+[1-9]\d{6,14}$/);
-const config = z.object({
-  sms: z.enum(["twilio", "kavenegar"]),
-  pbx: z.boolean(),
-  messenger: z.boolean(),
-  origins: z
-    .array(
-      z.url().refine((v) => {
-        const u = new URL(v);
-        return (
-          u.origin === v &&
-          (u.protocol === "https:" ||
-            ["localhost", "127.0.0.1"].includes(u.hostname))
-        );
-      }),
-    )
-    .max(50),
-  template: z.string().max(4000).includes("{{message}}"),
-  widget: z.object({
-    label: title,
-    side: z.enum(["left", "right"]),
-    greeting: title,
-    agent: title,
-    color: z.string().regex(/^#[0-9a-f]{6}$/i),
-    service: z.boolean(),
-    identified: z.boolean(),
-  }),
-});
-const mailbox = z.object({
-  alias: z.string().regex(/^[A-Z][A-Z0-9_]{0,40}$/),
-  category: title,
-  team: id.nullable(),
-  enabled: z.boolean(),
-});
-const pbx = z.object({
-  id: title,
-  from: phone,
-  to: phone,
-  duration: z.number().int().nonnegative().optional(),
-  recording: z.url({ protocol: /^https$/ }).optional(),
-  agent: id.optional(),
-  direction: z.enum(["inbound", "outbound"]).default("inbound"),
-  ticket: id.optional(),
-});
+import { config, mailbox, pbx, phoneInput, dialInput } from "./bridge.dto";
+import { BridgeRepository } from "./bridge.repository";
 export function sign(secret: string, stamp: string, data: unknown) {
   return createHmac("sha256", secret)
     .update(stamp + "." + JSON.stringify(data))
@@ -93,65 +40,40 @@ export function verify(
   )
     throw new UnauthorizedException();
 }
+export { phone } from "./bridge.dto";
 @Controller()
 export class Bridge {
   constructor(
-    private db: Database,
+    private repository: BridgeRepository,
     private channels: ChannelsService,
   ) {}
   @Get("integrations") async settings(@Current() u: User) {
     staff(u, true);
-    return {
-      settings: (await this.db.query("select * from integrations")).rows[0],
-      boxes: (await this.db.query("select * from mailboxes order by alias"))
-        .rows,
-      teams: (await this.db.query("select id,name from teams")).rows,
-    };
+    return this.repository.settings();
   }
   @Post("integrations") save(@Current() u: User, @Body() data: unknown) {
     staff(u, true);
     const c = parse(config, data);
-    return one(
-      this.db,
-      "update integrations set sms=$1,pbx=$2,messenger=$3,origins=$4,widget=$5,template=$6 returning *",
-      [c.sms, c.pbx, c.messenger, c.origins, c.widget, c.template],
-    );
+    return this.repository.save(c);
   }
   @Post("mailboxes") box(@Current() u: User, @Body() data: unknown) {
     staff(u, true);
     const b = parse(mailbox, data);
-    return one(
-      this.db,
-      "insert into mailboxes(alias,category,team,enabled) values($1,$2,$3,$4) on conflict(alias) do update set category=$2,team=$3,enabled=$4 returning id",
-      [b.alias, b.category, b.team, b.enabled],
-    );
+    return this.repository.box(b);
   }
   @Post("phonebook") phone(@Current() u: User, @Body() data: unknown) {
     staff(u, true);
-    const p = parse(z.object({ person: id, phone }), data);
-    return one(
-      this.db,
-      "insert into phonebook values($1,$2) on conflict(person) do update set phone=$2 returning person",
-      [p.person, p.phone],
-    );
+    const p = parse(phoneInput, data);
+    return this.repository.phone(p);
   }
   @Post("dial") dial(@Current() u: User, @Body() data: unknown) {
     permit(u, "tickets");
-    const d = parse(z.object({ person: id, ticket: id.optional() }), data);
-    return one(
-      this.db,
-      `insert into outbox(kind,payload) select case when pbx then 'pbx' else 'voice' end,jsonb_build_object('to',phone,'agent',$2::int,'ticket',$3::int) from phonebook,integrations where person=$1 and visible_company($2,(select company from users where id=$1)) and ($3::int is null or exists(select from tickets where id=$3 and owner=$1)) returning id`,
-      [d.person, u.id, d.ticket],
-    );
+    const d = parse(dialInput, data);
+    return this.repository.dial(u, d);
   }
   @Get("calls") async log(@Current() u: User) {
     permit(u, "tickets");
-    return (
-      await this.db.query(
-        "select c.*,u.name from calls c left join phonebook p on p.phone=case when direction='inbound' then caller else recipient end left join users u on u.id=p.person where visible_ticket($1,c.ticket) or (c.ticket is null and not exists(select from access_rules where person=$1)) order by c.created desc limit 200",
-        [u.id],
-      )
-    ).rows;
+    return this.repository.log(u);
   }
   @SetMetadata("provider", true)
   @Post("hooks/bridge/:kind")
@@ -161,7 +83,7 @@ export class Bridge {
     @Headers("x-time") stamp: string,
     @Headers("x-signature") sig: string,
   ) {
-    const cfg = (await this.db.query("select * from integrations")).rows[0];
+    const cfg = await this.repository.settingsForInbound();
     if (kind === "messenger" && cfg.messenger) {
       verify(process.env.MESSENGER_SECRET, stamp, sig, data);
       return this.channels.receive({
@@ -185,19 +107,6 @@ export class Bridge {
             })
           ).ticket
         : c.ticket;
-    return one(
-      this.db,
-      `insert into calls(external_id,direction,caller,recipient,duration,agent,ticket,recording) values($1,$2,$3,$4,$5,$6,$7,$8) on conflict(external_id) do update set duration=coalesce($5,calls.duration),recording=coalesce($8,calls.recording),agent=coalesce($6,calls.agent) returning id,ticket`,
-      [
-        "pbx:" + c.id,
-        c.direction,
-        c.from,
-        c.to,
-        c.duration,
-        c.agent,
-        ticket,
-        c.recording,
-      ],
-    );
+    return this.repository.ingest(c, ticket);
   }
 }

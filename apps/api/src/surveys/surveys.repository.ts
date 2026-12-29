@@ -1,53 +1,70 @@
 import { Injectable } from "@nestjs/common";
-import { Database, one } from "../core";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { AbstractRepository, one } from "../core";
+import { answers, surveys, tickets, users } from "../database/schema";
 import { Survey } from "./surveys.dto";
 @Injectable()
-export class SurveysRepository {
-  constructor(private db: Database) {}
-  async list(all: boolean) {
-    return (
-      await this.db.query(
-        "select * from surveys where active or $1 order by id desc",
-        [all],
-      )
-    ).rows;
+export class SurveysRepository extends AbstractRepository {
+  list(all: boolean) {
+    return this.orm
+      .select()
+      .from(surveys)
+      .where(all ? undefined : eq(surveys.active, true))
+      .orderBy(desc(surveys.id));
   }
   save(s: Omit<Survey, "id">) {
-    return one<{ id: number }>(
-      this.db,
-      "insert into surveys(title,questions) values($1,$2) returning id",
-      [s.title, JSON.stringify(s.questions)],
+    return this.required(
+      this.orm.insert(surveys).values(s).returning({ id: surveys.id }),
     );
   }
   close(id: number) {
-    return one<{ id: number }>(
-      this.db,
-      "update surveys set active=false where id=$1 returning id",
-      [id],
+    return this.required(
+      this.orm
+        .update(surveys)
+        .set({ active: false })
+        .where(eq(surveys.id, id))
+        .returning({ id: surveys.id }),
     );
   }
   survey(id: number) {
-    return one<Survey>(
-      this.db,
-      "select * from surveys where id=$1 and active",
-      [id],
+    return this.required(
+      this.orm
+        .select()
+        .from(surveys)
+        .where(and(eq(surveys.id, id), eq(surveys.active, true))),
     );
   }
-  async results(id: number, uid: number) {
-    return (
-      await this.db.query(
-        "select ticket,answers,a.created,a.source,a.score,t.category,u.name as agent from answers a join tickets t on t.id=a.ticket left join users u on u.id=t.agent where survey=$1 and visible_ticket($2,t.id) order by a.created desc",
-        [id, uid],
+  results(id: number, uid: number) {
+    return this.orm
+      .select({
+        ticket: answers.ticket,
+        answers: answers.answers,
+        created: answers.created,
+        source: answers.source,
+        score: answers.score,
+        category: tickets.category,
+        agent: users.name,
+      })
+      .from(answers)
+      .innerJoin(tickets, eq(tickets.id, answers.ticket))
+      .leftJoin(users, eq(users.id, tickets.agent))
+      .where(
+        and(eq(answers.survey, id), sql`visible_ticket(${uid},${tickets.id})`),
       )
-    ).rows;
+      .orderBy(desc(answers.created));
   }
   async completed(ticket: number, uid: number | null) {
-    return (
-      await this.db.query(
-        "select survey from answers a join tickets t on a.ticket=t.id where visible_ticket($1,t.id) and ticket=$2",
-        [uid, ticket],
-      )
-    ).rows.map((r) => r.survey);
+    const rows = await this.orm
+      .select({ survey: answers.survey })
+      .from(answers)
+      .innerJoin(tickets, eq(tickets.id, answers.ticket))
+      .where(
+        and(
+          eq(answers.ticket, ticket),
+          sql`visible_ticket(${uid},${tickets.id})`,
+        ),
+      );
+    return rows.map((r) => r.survey);
   }
   submit(
     id: number,
@@ -58,10 +75,9 @@ export class SurveysRepository {
     score: number | null,
   ) {
     return one<{ ticket: number }>(
-      this.db,
-      `insert into answers(survey,ticket,answers,source,actor,score)
-select $1,t.id,$4,$5,$3,$6 from tickets t join surveys s on s.id=$1 where t.id=$2 and visible_ticket($3,t.id) and ($5='phone' or owner=$3) and status in ('closed','resolved') and active for share of s,t on conflict do nothing returning ticket`,
-      [id, ticket, uid, JSON.stringify(answers), source, score],
+      this.orm,
+      sql`insert into answers(survey,ticket,answers,source,actor,score)
+select ${id},t.id,${JSON.stringify(answers)},${source},${uid},${score} from tickets t join surveys s on s.id=${id} where t.id=${ticket} and visible_ticket(${uid},t.id) and (${source}='phone' or owner=${uid}) and status in ('closed','resolved') and active for share of s,t on conflict do nothing returning ticket`,
     );
   }
 }

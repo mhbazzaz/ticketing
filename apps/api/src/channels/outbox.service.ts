@@ -39,7 +39,7 @@ export class OutboxService {
     try {
       if (process.env.KAVENEGAR_KEY && Date.now() > this.receipts) {
         this.receipts = Date.now() + 60000;
-        await new Kavenegar(this.repo.db)
+        await new Kavenegar(this.repo)
           .refresh()
           .catch(() => Logger.warn("Receipt unavailable"));
       }
@@ -50,20 +50,16 @@ export class OutboxService {
         try {
           if (
             job.kind === "sms" &&
-            (await this.repo.db.query("select sms from integrations")).rows[0]
-              .sms === "kavenegar"
+            (await this.repo.settings()).sms === "kavenegar"
           )
-            await new Kavenegar(this.repo.db).send(job);
+            await new Kavenegar(this.repo).send(job);
           else {
             if (job.kind === "email" && !job.payload.recovery)
               job.payload.text = (
-                await this.repo.db.query("select template from integrations")
-              ).rows[0].template.replaceAll(
-                "{{message}}",
-                () => job.payload.text,
-              );
+                await this.repo.settings()
+              ).template.replaceAll("{{message}}", () => job.payload.text);
             if (["issue", "webhook"].includes(job.kind))
-              await new Subscription(this.repo.db).send(job);
+              await new Subscription(this.repo).send(job);
             else await this.strategies[job.kind].send(job);
           }
           sent = true;

@@ -1,8 +1,8 @@
+import { ChannelsRepository } from "./channels.repository";
 import { Injectable, Logger } from "@nestjs/common";
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import { createHash } from "node:crypto";
-import { Database } from "../core";
 import { ChannelsService } from "./channels.service";
 type Box = { alias: string; category: string; team: number | null };
 export async function decode(source: Buffer, alias: string) {
@@ -35,7 +35,7 @@ export async function decode(source: Buffer, alias: string) {
 @Injectable()
 export class Mailbox {
   constructor(
-    private db: Database,
+    private repo: ChannelsRepository,
     private channels: ChannelsService,
   ) {}
   private timer?: NodeJS.Timeout;
@@ -54,19 +54,14 @@ export class Mailbox {
     if (this.busy) return;
     this.busy = true;
     try {
-      for (const box of (
-        await this.db.query<Box>("select * from mailboxes where enabled")
-      ).rows) {
+      for (const box of await this.repo.mailboxes()) {
         let problem = false;
         try {
           await this.read(box);
         } catch {
           problem = true;
         }
-        await this.db.query(
-          "update mailboxes set last_check=now(),problem=$1 where alias=$2",
-          [problem, box.alias],
-        );
+        await this.repo.checked(box.alias, problem);
       }
     } finally {
       this.busy = false;

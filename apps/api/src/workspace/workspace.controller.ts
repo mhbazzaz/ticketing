@@ -6,8 +6,6 @@ import {
   Delete,
   Body,
   Param,
-  Query,
-  ParseIntPipe,
 } from "@nestjs/common";
 import { Current, User } from "../core";
 import { WorkspaceService } from "./workspace.service";

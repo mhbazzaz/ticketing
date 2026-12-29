@@ -1,3 +1,7 @@
+import { QueryErrorFilter } from "./database/query-error.filter";
+import { PortalRepository } from "./portal.repository";
+import { OrganizationRepository } from "./organization.repository";
+import { CustomRepository } from "./custom.repository";
 import { Custom } from "./custom";
 import { Portal } from "./portal";
 import { OrganizationController } from "./organization";
@@ -17,6 +21,7 @@ import { ReportsModule } from "./reports/reports.module";
 import { AutomationModule } from "./automation/automation.module";
 import { Tickets } from "./tickets/tickets.service";
 @Module({
+  providers: [PortalRepository, OrganizationRepository, CustomRepository],
   controllers: [Custom, OrganizationController, Portal],
   imports: [
     CoreModule,
@@ -52,6 +57,7 @@ async function bootstrap() {
       next();
     },
   );
+  app.useGlobalFilters(new QueryErrorFilter());
   app.enableShutdownHooks();
   const db = app.get(Database);
   if (process.env.MIGRATED_EXTERNALLY !== "true") await db.migrate();

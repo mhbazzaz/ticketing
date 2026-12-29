@@ -1,6 +1,6 @@
 # رسا | Rasa Desk
 
-A Persian, right-to-left support desk built with NestJS, PostgreSQL and Next.js in an npm / Turborepo monorepo. One deployment serves one support organization. The interface uses Vazirmatn and Lucide.
+A Persian, right-to-left support desk built with NestJS, Drizzle ORM, PostgreSQL and Next.js in an npm / Turborepo monorepo. One deployment serves one support organization. The interface uses Vazirmatn and Lucide.
 
 ![Agent inbox](docs/desktop.png)
 
@@ -61,7 +61,11 @@ Set CHROMIUM_PATH to use an existing Chromium executable. The API suite exercise
 
 ## Architecture
 
-Nest runs as a single modular application. Each feature under [apps/api/src](apps/api/src) separates HTTP controllers, Zod DTOs, business services and parameterized PostgreSQL repositories. The app starts with versioned migrations under a transaction-level advisory lock. The original schema remains the initial migration, so existing installations retain their data.
+Nest runs as a single modular application. The API uses Drizzle ORM with the node-postgres driver. [Database](apps/api/src/database/database.ts) owns the pool and provides transactions with a five-second lock timeout. A dedicated PostgreSQL client listens for live updates.
+
+Feature repositories extend [AbstractRepository](apps/api/src/database/abstract.repository.ts). Use its typed query builder and `required()` for a single row that must exist. Keep access predicates in the feature query. When several repositories participate in one operation, pass the transaction connection through every step. PostgreSQL functions, reporting queries and worker claims use parameterized Drizzle SQL. Only compose query fragments from repository-defined expressions.
+
+[The Drizzle schema](apps/api/src/database/schema.ts) maps the runtime tables. [schema.sql](apps/api/schema.sql) and [numbered migrations](apps/api/migrations) own DDL, indexes, triggers and database functions. On schema changes, add a migration, update the version range in `Database.migrate()`, update the table mappings and review the runtime grants in [migrate.ts](apps/api/src/migrate.ts). Run `node apps/api/test/upgrade.mjs` after building with `TEST_DATABASE_URL` pointing to an empty disposable database ending in `_test`. This checks concurrent upgrades, column mappings, lock timeout and rollback.
 
 | Module | Responsibility |
 | --- | --- |

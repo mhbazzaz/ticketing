@@ -1,5 +1,5 @@
+import type { GovernanceRepository } from "./governance.repository";
 import { Client } from "ldapts";
-import { Database } from "../core";
 import { z } from "zod";
 export class Directory {
   constructor(
@@ -20,7 +20,7 @@ export class Directory {
       await c.unbind();
     }
   }
-  async sync(db: Database) {
+  async sync(repo: GovernanceRepository) {
     const c = this.create();
     const {
       LDAP_BASE,
@@ -39,20 +39,18 @@ export class Directory {
         attributes: [LDAP_MAIL, LDAP_NAME],
         paged: { pageSize: 250 },
       });
-      return db.transaction(async (tx) => {
-        let synced = 0;
-        for (const e of searchEntries) {
-          const mail = z.email().safeParse(e[LDAP_MAIL]);
-          if (!mail.success || !e.dn || typeof e[LDAP_NAME] !== "string")
-            continue;
-          const r = await tx.query(
-            "insert into users(directory_dn,email,name,password,role,permissions) values($1,$2,$3,'!','agent','{}') on conflict(email) do update set name=$3 where users.directory_dn=$1",
-            [e.dn, mail.data.toLowerCase(), e[LDAP_NAME]],
-          );
-          synced += r.rowCount ?? 0;
-        }
-        return { synced };
-      });
+      const entries = [];
+      for (const e of searchEntries) {
+        const mail = z.email().safeParse(e[LDAP_MAIL]);
+        const name = e[LDAP_NAME];
+        if (mail.success && e.dn && typeof name === "string")
+          entries.push({
+            directory_dn: e.dn,
+            email: mail.data.toLowerCase(),
+            name,
+          });
+      }
+      return await repo.syncDirectory(entries);
     } finally {
       await c.unbind();
     }

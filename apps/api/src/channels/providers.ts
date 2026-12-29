@@ -1,7 +1,7 @@
+import { ChannelsRepository } from "./channels.repository";
 import { sign } from "./bridge";
 import { Job } from "./channels.dto";
 import { DeliveryStrategy } from "./delivery.strategy";
-import { Database } from "../core";
 export class HttpBridge implements DeliveryStrategy {
   constructor(private transport = fetch) {}
   async send(job: Job) {
@@ -33,7 +33,7 @@ export class HttpBridge implements DeliveryStrategy {
 }
 export class Kavenegar implements DeliveryStrategy {
   constructor(
-    private db: Database,
+    private repo: ChannelsRepository,
     private transport = fetch,
   ) {}
   async request(method: string, params: Record<string, string>) {
@@ -66,35 +66,28 @@ export class Kavenegar implements DeliveryStrategy {
       message: j.payload.text,
       sender: process.env.KAVENEGAR_SENDER || "",
     });
-    await this.db.query(
-      "update outbox set receipt=$1,delivery='pending' where id=$2 and lease=$3",
-      [String(res.messageid), j.id, j.lease],
-    );
+    await this.repo.markPending(j, String(res.messageid));
   }
   async refresh() {
-    const rows = (
-      await this.db.query(
-        "select receipt from outbox where delivery='pending' and sent>now()-interval '48 hours' order by sent limit 100",
-      )
-    ).rows;
+    const rows = await this.repo.pendingReceipts();
     if (!rows.length) return;
     for (const r of await this.request("status", {
       messageid: rows.map((r) => r.receipt).join(","),
     })) {
-      await this.db.query("update outbox set delivery=$1 where receipt=$2", [
+      await this.repo.delivery(
+        String(r.messageid),
         r.status === 10
           ? "delivered"
           : [6, 11, 13, 14, 100].includes(r.status)
             ? "failed"
             : "pending",
-        String(r.messageid),
-      ]);
+      );
     }
   }
 }
 export class Subscription implements DeliveryStrategy {
   constructor(
-    private db: Database,
+    private repo: ChannelsRepository,
     private transport = fetch,
   ) {}
   async send(j: Job) {
@@ -102,12 +95,7 @@ export class Subscription implements DeliveryStrategy {
     const hook =
       j.kind === "issue"
         ? { url: process.env.ISSUE_URL, alias: "ISSUE" }
-        : (
-            await this.db.query(
-              "select url,alias from endpoints where id=$1 and enabled",
-              [data.endpoint],
-            )
-          ).rows[0];
+        : await this.repo.endpoint(data.endpoint);
     if (!hook) return;
     const secret = process.env["HOOK_" + hook.alias];
     if (
@@ -135,10 +123,7 @@ export class Subscription implements DeliveryStrategy {
     if (j.kind === "issue") {
       const { url } = (await res.json()) as { url: string };
       if (new URL(url).protocol !== "https:") throw Error();
-      await this.db.query("update issues set url=$1 where id=$2", [
-        url,
-        data.issue,
-      ]);
+      await this.repo.linkIssue(data.issue, url);
     }
   }
 }

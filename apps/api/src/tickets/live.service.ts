@@ -1,5 +1,5 @@
+import { VisibilityRepository } from "../database/visibility.repository";
 import { MessageEvent, Injectable, Logger } from "@nestjs/common";
-import { Database } from "../core";
 import { mergeMap } from "rxjs";
 import { Client } from "pg";
 import {
@@ -14,7 +14,7 @@ import {
 } from "rxjs";
 @Injectable()
 export class LiveService {
-  constructor(private db: Database) {}
+  constructor(private visibility: VisibilityRepository) {}
   private readonly changes = new Subject<{ owner: number; ticket: number }>();
   private readonly presence = new Subject<number>();
   private client?: Client;
@@ -70,12 +70,10 @@ export class LiveService {
       mergeMap(async (e) =>
         agent &&
         e.data !== "ping" &&
-        !(
-          await this.db.query("select visible_ticket($1,$2) ok", [
-            agent,
-            Number(String(e.data).replace("view:", "")),
-          ])
-        ).rows[0].ok
+        !(await this.visibility.canViewTicket(
+          agent,
+          Number(String(e.data).replace("view:", "")),
+        ))
           ? null
           : e,
       ),

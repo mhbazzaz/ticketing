@@ -6,7 +6,7 @@ if (!url || !new URL(url).pathname.endsWith("_test"))
 process.env.DATABASE_URL = url;
 const pool = new Database();
 await pool.migrate();
-const db = await pool.connect();
+const db = await pool.pool.connect();
 try {
   await db.query("begin");
   const uid = (
@@ -65,5 +65,5 @@ select 'Example '||n,$1,case when n%50=0 then $1::int end,'سایر','normal',no
 } finally {
   await db.query("rollback");
   db.release();
-  await pool.end();
+  await pool.onModuleDestroy();
 }

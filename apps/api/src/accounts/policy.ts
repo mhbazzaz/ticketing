@@ -1,7 +1,8 @@
+import { security_settings } from "../database/schema";
 import { ForbiddenException, BadRequestException } from "@nestjs/common";
 import { Connection } from "../core";
 export async function passwordPolicy(db: Connection, p: string) {
-  const s = (await db.query("select * from security_settings")).rows[0];
+  const s = (await db.select().from(security_settings))[0];
   if (
     p.length < s.minimum ||
     (s.complex &&
@@ -10,9 +11,7 @@ export async function passwordPolicy(db: Connection, p: string) {
     throw new BadRequestException("رمز عبور با سیاست سازمان سازگار نیست");
 }
 export async function filePolicy(db: Connection, name: string, data: Buffer) {
-  const { extensions, mime } = (
-    await db.query("select extensions,mime from security_settings")
-  ).rows[0];
+  const [{ extensions, mime }] = await db.select().from(security_settings);
   const ext = name.split(".").pop()?.toLowerCase();
   const sig = data.subarray(0, 8).toString("hex");
   const type =
@@ -31,7 +30,7 @@ export async function filePolicy(db: Connection, name: string, data: Buffer) {
                 : "application/octet-stream";
   if (
     data.length > 2097152 ||
-    (extensions.length && !extensions.includes(ext)) ||
+    (extensions.length && !extensions.includes(ext ?? "")) ||
     (mime.length && !mime.includes(type))
   )
     throw new ForbiddenException();

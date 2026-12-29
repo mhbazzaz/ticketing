@@ -1,3 +1,6 @@
+import { WidgetService } from "./widget.service";
+import { WidgetRepository } from "./widget.repository";
+import { BridgeRepository } from "./bridge.repository";
 import { Widget } from "./widget";
 import { Mailbox } from "./mailbox";
 import { Bridge } from "./bridge";
@@ -10,7 +13,15 @@ import { ChannelsRepository } from "./channels.repository";
 @Module({
   imports: [TicketsModule],
   controllers: [Widget, Bridge, ChannelsController],
-  providers: [Mailbox, ChannelsRepository, ChannelsService, OutboxService],
+  providers: [
+    WidgetService,
+    WidgetRepository,
+    BridgeRepository,
+    Mailbox,
+    ChannelsRepository,
+    ChannelsService,
+    OutboxService,
+  ],
   exports: [ChannelsService],
 })
 export class ChannelsModule {}

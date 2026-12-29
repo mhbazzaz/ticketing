@@ -1,9 +1,9 @@
+import { VisibilityRepository } from "../database/visibility.repository";
 import {
   Injectable,
   ExecutionContext,
   UnauthorizedException,
 } from "@nestjs/common";
-import { Database } from "../core";
 import { NotFoundException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { AccountsService } from "./accounts.service";
@@ -11,7 +11,7 @@ import { AccountsService } from "./accounts.service";
 export class SessionGuard {
   constructor(
     private service: AccountsService,
-    private db: Database,
+    private visibility: VisibilityRepository,
     private reflector: Reflector,
   ) {}
   async canActivate(ctx: ExecutionContext) {
@@ -36,12 +36,7 @@ export class SessionGuard {
         (!Number.isSafeInteger(Number(key)) ||
           Number(key) < 1 ||
           Number(key) > 2147483647 ||
-          !(
-            await this.db.query("select visible_ticket($1,$2) ok", [
-              req.user.id,
-              key,
-            ])
-          ).rows[0].ok)
+          !(await this.visibility.canViewTicket(req.user.id, Number(key))))
       )
         throw new NotFoundException();
     }

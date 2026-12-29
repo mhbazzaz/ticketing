@@ -13,7 +13,7 @@ import { Throttle } from "@nestjs/throttler";
 import * as oidc from "openid-client";
 import { z } from "zod";
 import { randomBytes, createHash } from "node:crypto";
-import { Current, Database, User, staff, parse, id, one } from "../core";
+import { Current, User, staff, parse, id } from "../core";
 import { AccountsRepository } from "./accounts.repository";
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const pub = SetMetadata("public", true);
@@ -74,7 +74,6 @@ export class SsoProvider {
 @Controller("sso")
 export class Sso {
   constructor(
-    private db: Database,
     private repo: AccountsRepository,
     private provider: SsoProvider,
   ) {}
@@ -87,18 +86,9 @@ export class Sso {
       }),
       data,
     );
-    if (!l.subject)
-      return one(
-        this.db,
-        "delete from oidc_links where person=$1 returning person",
-        [l.person],
-      );
+    if (!l.subject) return this.repo.unlink(l.person);
     if (!oidcEnabled()) throw new UnauthorizedException();
-    return one(
-      this.db,
-      "insert into oidc_links(person,issuer,subject) select id,$1,$2 from users where id=$3 and role='agent' on conflict(person) do update set issuer=$1,subject=$2 returning person",
-      [process.env.OIDC_ISSUER, l.subject, l.person],
-    );
+    return this.repo.link(l.person, process.env.OIDC_ISSUER!, l.subject);
   }
   @pub
   @Throttle({ default: { ttl: 60000, limit: 12 } })
@@ -114,11 +104,7 @@ export class Sso {
       nonce,
       verifier,
     );
-    await this.db.query("delete from oidc_requests where expires<now()");
-    await this.db.query(
-      "insert into oidc_requests(digest,state,nonce,verifier) values($1,$2,$3,$4)",
-      [digest(key), state, nonce, verifier],
-    );
+    await this.repo.rememberChallenge(digest(key), state, nonce, verifier);
     res.cookie("desk_sso", key, { ...cookie, maxAge: 300000 });
     return res.redirect(url);
   }
@@ -128,32 +114,26 @@ export class Sso {
   ) {
     res.clearCookie("desk_sso", cookie);
     try {
-      const challenge = (
-        await this.db.query(
-          "delete from oidc_requests where digest=$1 and expires>now() returning state,nonce,verifier",
-          [digest(req.cookies.desk_sso || "")],
-        )
-      ).rows[0];
+      const challenge = await this.repo.consumeChallenge(
+        digest(req.cookies.desk_sso || ""),
+      );
       if (!challenge) throw Error();
       const url = new URL(process.env.PUBLIC_URL + "/api/sso/callback");
       url.search = new URL(req.originalUrl, "https://localhost").search;
       const subject = await this.provider.exchange(url, challenge);
-      const u = (
-        await this.db.query(
-          "select u.id,u.password from oidc_links l join users u on u.id=l.person cross join security_settings s where l.issuer=$1 and l.subject=$2 and u.active and u.role='agent' and u.mfa is null and (cardinality(s.ips)=0 or $3=any(s.ips))",
-          [process.env.OIDC_ISSUER, subject, req.ip],
-        )
-      ).rows[0];
+      if (!subject) throw new UnauthorizedException();
+      const u = await this.repo.linkedAccount(
+        process.env.OIDC_ISSUER,
+        subject,
+        req.ip,
+      );
       const sid = randomBytes(32).toString("hex");
       if (
         !u ||
         !(await this.repo.start(u.id, digest(sid), u.password, null, null))
       )
         throw Error();
-      await this.db.query(
-        "insert into audit_events(actor,event,ip) values($1,'login.sso',$2)",
-        [u.id, req.ip],
-      );
+      await this.repo.audit(u.id, "login.sso", req.ip);
       res.cookie("sid", sid, {
         path: "/",
         secure: true,
@@ -163,10 +143,7 @@ export class Sso {
       });
       return res.redirect("/");
     } catch {
-      await this.db.query(
-        "insert into audit_events(event,ip) values('login.sso.failure',$1)",
-        [req.ip],
-      );
+      await this.repo.audit(null, "login.sso.failure", req.ip);
       throw new UnauthorizedException();
     }
   }

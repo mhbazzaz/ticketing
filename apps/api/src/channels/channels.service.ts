@@ -86,9 +86,11 @@ export class ChannelsService {
         body: c.From,
         subject: "تماس ورودی",
       });
-      await this.repo.db.query(
-        "insert into calls(external_id,direction,caller,recipient,ticket) values($1,'inbound',$2,$3,$4) on conflict do nothing",
-        ["twilio:" + c.CallSid, c.From, data.To ?? "", ticket],
+      await this.repo.recordCall(
+        "twilio:" + c.CallSid,
+        c.From,
+        data.To ?? "",
+        ticket,
       );
       const response = new twilio.twiml.VoiceResponse();
       if (process.env.DESK_PHONE) response.dial(process.env.DESK_PHONE);
