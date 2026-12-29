@@ -63,3 +63,6 @@ IMAP over TLS (no POP), signed messenger/PBX gateways, SMS provider choice and w
 
 ### Identity, access and integrations
 Local password controls, session caps, per-account lockouts, event history, company/team scopes, directory sync, REST reads, signed outbox subscriptions and work item links are implemented. The API is read-only. LDAP requires LDAPS and a manual sync. Optional OIDC/Entra is not configured. No claim of AFTA certification. External delivery tests use local fakes.
+
+### Customization update
+Shared fields, conditional intake, role restrictions, file authorization, custom records, menu settings, keyboard shortcuts, print preview and a team agenda are available. Activity invitations create an activity and reminder for each invited staff member. Agenda and custom record lists currently show up to 500 rows. Fields are reusable across services without conditions. The form editor works on new fields. File values use a dedicated download route.

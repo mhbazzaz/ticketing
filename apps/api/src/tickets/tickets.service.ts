@@ -91,6 +91,17 @@ export class Tickets {
     input: Create,
     provider?: Create["channel"] | "sms" | "messenger" | "whatsapp",
   ) {
+    if (
+      !provider &&
+      !(
+        await db.query("select form_allowed($1,$2,$3) ok", [
+          author,
+          owner,
+          input.category,
+        ])
+      ).rows[0].ok
+    )
+      throw new BadRequestException("فرم در دسترس نیست");
     const service = await this.repo.customer(db, owner, input.category);
     if (service.field && !input.answer) throw new BadRequestException();
     const label = await checkContract(db, owner, input.category, input.kind);
@@ -109,7 +120,8 @@ export class Tickets {
         ticket.id,
         input.category,
         input.answers ?? {},
-        author === owner,
+        author,
+        input.uploads ?? {},
         input.answer,
         service.field,
       );

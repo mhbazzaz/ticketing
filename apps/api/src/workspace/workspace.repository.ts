@@ -12,7 +12,7 @@ export class WorkspaceRepository {
   async services(uid: number | null) {
     return (
       await this.db.query(
-        "select * from services where not exists(select from companies c join users u on u.company=c.id where u.id=$1 and cardinality(c.services)>0 and not category=any(c.services)) order by category",
+        "select * from services where ($1::int is null or form_allowed($1,$1,category)) and not exists(select from companies c join users u on u.company=c.id where u.id=$1 and cardinality(c.services)>0 and not category=any(c.services)) order by category",
         [uid],
       )
     ).rows;

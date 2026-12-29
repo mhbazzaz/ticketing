@@ -164,7 +164,7 @@ export function Structure({ people, categories, run }: Props) {
           فیلدهای درخواست <small>{fa(fields.length)}</small>
         </summary>
         {fields.map((f) => (
-          <p key={f.id}>
+          <p key={f.category + f.id}>
             {f.category} · {f.name} {f.staff_only ? "· داخلی" : ""}
           </p>
         ))}
@@ -185,15 +185,71 @@ export function Structure({ people, categories, run }: Props) {
                   <option value="textarea">متن بلند</option>
                   <option value="number">عدد</option>
                   <option value="select">گزینه‌ای</option>
+                  <option value="multi">چندانتخابی</option>
+                  <option value="date">تاریخ</option>
+                  <option value="checkbox">تأیید</option>
+                  <option value="file">پرونده</option>
                 </select>
               </label>
             </div>
-            {type === "select" && (
+            {["multi", "select"].includes(type) && (
               <label>
                 گزینه‌ها، هر مورد در یک سطر
                 <textarea name="options" required />
               </label>
             )}
+            <label>
+              مقدار پیش‌فرض
+              <input
+                name="preset"
+                placeholder="چندانتخابی به صورت آرایه JSON"
+              />
+            </label>
+            <div className="row">
+              <label>
+                خدمات دیگر
+                <select multiple name="share">
+                  {categories.map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </select>
+              </label>
+              {["viewers", "editors"].map((k) => (
+                <label key={k}>
+                  {k === "viewers" ? "مشاهده" : "ویرایش"} · خالی یعنی همه
+                  <select multiple name={k}>
+                    <option value="customer">مشتری</option>
+                    <option value="agent">کارشناس</option>
+                    <option value="admin">مدیر</option>
+                  </select>
+                </label>
+              ))}
+            </div>
+            <div className="row">
+              <label>
+                شرط بر اساس
+                <select name="depends" aria-label="فیلد شرط">
+                  <option value="">بدون شرط</option>
+                  {fields.map((f) => (
+                    <option key={f.category + f.id} value={f.id}>
+                      {f.category} · {f.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                برابر با
+                <input name="expected" />
+              </label>
+              <label>
+                نتیجه
+                <select name="effect">
+                  <option value="show">نمایش</option>
+                  <option value="hide">پنهان</option>
+                  <option value="require">الزام</option>
+                </select>
+              </label>
+            </div>
             <label>
               راهنما
               <input name="hint" maxLength={300} />
@@ -211,6 +267,16 @@ export function Structure({ people, categories, run }: Props) {
           </>,
           (d) => ({
             ...Object.fromEntries(d),
+            logic: d.get("depends")
+              ? {
+                  field: Number(d.get("depends")),
+                  value: d.get("expected"),
+                  action: d.get("effect"),
+                }
+              : undefined,
+            share: d.getAll("share"),
+            editors: d.getAll("editors"),
+            viewers: d.getAll("viewers"),
             required: d.has("required"),
             staff_only: d.has("staff_only"),
             options: String(d.get("options") || "")

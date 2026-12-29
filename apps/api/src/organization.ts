@@ -1,3 +1,5 @@
+import { filePolicy } from "./accounts/policy";
+import { StreamableFile } from "@nestjs/common";
 import {
   BadRequestException,
   Body,
@@ -46,13 +48,37 @@ const shift = item.extend({
 const field = item
   .extend({
     category: title,
-    kind: z.enum(["text", "textarea", "select", "number"]),
+    kind: z.enum([
+      "text",
+      "textarea",
+      "select",
+      "number",
+      "multi",
+      "checkbox",
+      "file",
+      "date",
+    ]),
+    preset: z.string().max(4000).default(""),
+    viewers: z.array(title).max(100).default([]),
+    editors: z.array(title).max(100).default([]),
+    share: z.array(title).max(80).default([]),
+    logic: z
+      .object({
+        field: id,
+        value: z.string().max(4000),
+        action: z.enum(["hide", "show", "require"]),
+      })
+      .optional(),
     hint: z.string().trim().max(300).default(""),
     options: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
     required: z.boolean().default(false),
     staff_only: z.boolean().default(false),
   })
-  .refine((f) => f.kind !== "select" || f.options.length > 0);
+  .refine(
+    (f) =>
+      (!["select", "multi"].includes(f.kind) || f.options.length > 0) &&
+      (!f.logic || !f.share.length),
+  );
 const team = item.extend({
   lead: id.nullable(),
   members: z.array(id).max(500),
@@ -69,27 +95,48 @@ export async function saveAnswers(
   ticket: number,
   category: string,
   answers: Record<string, string>,
-  customer: boolean,
+  actor: number,
+  uploads: Record<string, { name: string; data: string }>,
   legacy?: string,
   legacyName?: string,
 ) {
   const fields = (
     await db.query<IntakeField & { legacy: boolean }>(
-      "select * from fields where category=$1 and (not staff_only or not $2) for share",
-      [category, customer],
+      "select * from fields where (category=$1 or id in(select field from shared_fields where category=$1)) and field_allowed($2,id,true) order by id for share",
+      [category, actor],
     )
   ).rows;
-  const pending = new Set(Object.keys(answers));
+  const pending = new Set([...Object.keys(answers), ...Object.keys(uploads)]);
+  const resolved = new Map<number, string>();
   const ids: number[] = [],
     values: string[] = [];
   for (const f of fields) {
     const key = String(f.id);
+    const logic = f.logic,
+      match = logic && resolved.get(logic.field) === logic.value;
+    if (
+      logic &&
+      ((logic.action === "show" && !match) ||
+        (logic.action === "hide" && match))
+    )
+      continue;
     if (!f.legacy) pending.delete(key);
+    if (
+      (uploads[key] && f.kind !== "file") ||
+      (f.kind === "file" && answers[key] !== undefined)
+    )
+      throw new BadRequestException();
     const value = (
-      f.legacy ? (legacyName === f.name ? legacy : undefined) : answers[key]
+      f.legacy
+        ? legacyName === f.name
+          ? legacy
+          : undefined
+        : f.kind === "file"
+          ? uploads[key]?.name
+          : (answers[key] ?? f.preset)
     )?.trim();
     if (!value) {
-      if (!f.legacy && f.required)
+      if (!f.legacy && (f.required || (logic?.action === "require" && match)))
         throw new BadRequestException("فیلد الزامی است • " + f.name);
       continue;
     }
@@ -98,6 +145,27 @@ export async function saveAnswers(
       (f.kind === "select" && !f.options.includes(value))
     )
       throw new BadRequestException("مقدار نامعتبر • " + f.name);
+    if (
+      (f.kind === "date" && !z.iso.date().safeParse(value).success) ||
+      (f.kind === "checkbox" && value !== "true")
+    )
+      throw new BadRequestException();
+    if (f.kind === "multi") {
+      let choices: unknown;
+      try {
+        choices = JSON.parse(value);
+      } catch {
+        throw new BadRequestException();
+      }
+      if (
+        !Array.isArray(choices) ||
+        !choices.length ||
+        new Set(choices).size !== choices.length ||
+        choices.some((v) => !f.options.includes(v))
+      )
+        throw new BadRequestException();
+    }
+    resolved.set(f.id, value);
     ids.push(f.id);
     values.push(value);
   }
@@ -107,6 +175,15 @@ export async function saveAnswers(
       "insert into field_values select $1,* from unnest($2::int[],$3::text[])",
       [ticket, ids, values],
     );
+  for (const [key, f] of Object.entries(uploads)) {
+    const bytes = Buffer.from(f.data, "base64");
+    await filePolicy(db, f.name, bytes);
+    await db.query("insert into field_files values($1,$2,$3)", [
+      ticket,
+      key,
+      bytes,
+    ]);
+  }
 }
 
 @Controller()
@@ -133,12 +210,29 @@ export class OrganizationController {
     permit(u, "tickets");
     return (await this.db.query("select * from tags order by name")).rows;
   }
+  @Get("field-file/:id/:field") async file(
+    @Current() u: User,
+    @Param("id", ParseIntPipe) ticket: number,
+    @Param("field", ParseIntPipe) field: number,
+  ) {
+    if (u.role !== "customer") permit(u, "tickets");
+    const row = await one<{ content: Buffer; answer: string }>(
+      this.db,
+      "select content,answer from field_files join field_values using(ticket,field) where ticket=$1 and field=$2 and visible_ticket($3,ticket) and field_allowed($3,field,false)",
+      [ticket, field, u.id],
+    );
+    return new StreamableFile(row.content, {
+      type: "application/octet-stream",
+      disposition:
+        "attachment; filename*=UTF-8''" + encodeURIComponent(row.answer),
+    });
+  }
   @Get("fields") async fields(@Current() u: User): Promise<IntakeField[]> {
     if (u.role !== "customer") permit(u, "tickets");
     return (
       await this.db.query(
-        "select id,name,category,kind,hint,options,required,staff_only from fields where not legacy and (not staff_only or not $1) order by id",
-        [u.role === "customer"],
+        "select f.id,f.name,x.category,f.kind,f.hint,f.options,f.required,f.staff_only,f.preset,f.logic,field_allowed($1,id,true) editable from fields f cross join lateral (select f.category union select category from shared_fields where field=f.id) x where not legacy and field_allowed($1,id,false) and (logic is null or field_allowed($1,(logic->>'field')::int,true)) and ($2 or form_allowed($1,$1,x.category)) order by id",
+        [u.id, u.role !== "customer"],
       )
     ).rows;
   }
@@ -236,9 +330,15 @@ export class OrganizationController {
               "select category from services where category=$1 for update",
               [f.category],
             );
-            return one(
+            if (f.logic)
+              await one(
+                db,
+                "select id from fields where category=$1 and id=$2 and not legacy and (not staff_only or $3) and editors=$4 and viewers=$5",
+                [f.category, f.logic.field, f.staff_only, f.editors, f.viewers],
+              );
+            const result = await one<{ id: number }>(
               db,
-              "insert into fields(category,name,kind,hint,options,required,staff_only) values($1,$2,$3,$4,$5,$6,$7) returning id",
+              "insert into fields(category,name,kind,hint,options,required,staff_only,preset,logic,viewers,editors) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id",
               [
                 f.category,
                 f.name,
@@ -247,8 +347,17 @@ export class OrganizationController {
                 f.options,
                 f.required,
                 f.staff_only,
+                f.preset,
+                f.logic,
+                f.viewers,
+                f.editors,
               ],
             );
+            await db.query(
+              "insert into shared_fields select $1,unnest($2::text[]) on conflict do nothing",
+              [result.id, f.share],
+            );
+            return result;
           }
           default:
             throw new BadRequestException();

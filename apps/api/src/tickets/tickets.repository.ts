@@ -34,7 +34,9 @@ export class TicketsRepository {
         );
       if (input.field)
         clauses.push(
-          "exists(select from field_values v where v.ticket=t.id and v.field=" +
+          "exists(select from field_values v where v.ticket=t.id and field_allowed(" +
+            bind(u.id) +
+            ",v.field,false) and v.field=" +
             bind(input.field) +
             (input.value ? " and v.answer=" + bind(input.value) : "") +
             ")",
@@ -177,7 +179,7 @@ export class TicketsRepository {
     const result = await one<{ ticket: Ticket; messages: { id: number }[] }>(
       this.db,
       `select to_jsonb(t)||jsonb_build_object('customer',u.name,
-'answers',coalesce((select jsonb_agg(jsonb_build_object('name',f.name,'answer',v.answer) order by f.id) from field_values v join fields f on v.field=f.id where v.ticket=t.id and ($2::int is null or not f.staff_only)),'[]'::jsonb))
+'answers',coalesce((select jsonb_agg(jsonb_build_object('name',f.name,'answer',v.answer)||case when f.kind='file' then jsonb_build_object('file',true,'id',f.id) else '{}'::jsonb end order by f.id) from field_values v join fields f on v.field=f.id where v.ticket=t.id and field_allowed($5,f.id,false)),'[]'::jsonb))
 ||case when $2::int is null then jsonb_build_object('tags',array(select tag from ticket_tags where ticket=t.id order by tag)) else '{}'::jsonb end ticket,
 coalesce((select jsonb_agg(to_jsonb(m) order by m.id) from (
   select msg.id,a.name,msg.author,msg.body,msg.created,msg.internal,msg.filename

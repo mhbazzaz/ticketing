@@ -1,3 +1,4 @@
+import { Custom } from "./custom";
 import { Portal } from "./portal";
 import { OrganizationController } from "./organization";
 import "reflect-metadata";
@@ -16,7 +17,7 @@ import { ReportsModule } from "./reports/reports.module";
 import { AutomationModule } from "./automation/automation.module";
 import { Tickets } from "./tickets/tickets.service";
 @Module({
-  controllers: [OrganizationController, Portal],
+  controllers: [Custom, OrganizationController, Portal],
   imports: [
     CoreModule,
     AccountsModule,

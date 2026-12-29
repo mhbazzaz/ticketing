@@ -23,6 +23,9 @@ export const create = message.omit({ internal: true, mentions: true }).extend({
   category: title,
   priority,
   answer: title.optional(),
+  uploads: z
+    .record(z.string().regex(/^[1-9][0-9]*$/), message.shape.file.unwrap())
+    .optional(),
   answers: z
     .record(z.string().regex(/^[1-9][0-9]*$/), z.string().max(4000))
     .optional(),

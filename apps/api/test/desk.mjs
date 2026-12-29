@@ -1398,3 +1398,90 @@ test("directory sync maps contacts without granting staff rights", async () => {
     [],
   );
 });
+test("conditional, typed and shared fields enforce view, edit, upload and print scope", async () => {
+  const category = prefix + "-advanced";
+  await request("admin", "services", { category, description: "advanced" });
+  const add = async (name, kind, config = {}) =>
+    (
+      await request("admin", "organization/fields", {
+        name,
+        kind,
+        category,
+        ...config,
+      })
+    ).id;
+  const parent = await add("Option", "select", {
+      options: ["yes", "no"],
+      preset: "no",
+    }),
+    child = await add("Reason", "text", {
+      logic: { field: parent, action: "show", value: "yes" },
+      required: true,
+    }),
+    multi = await add("Options", "multi", { options: ["aa", "bb"] }),
+    file = await add("Upload", "file"),
+    date = await add("Date", "date"),
+    secret = await add("Private", "text", { viewers: ["admin"] });
+  const path = "tickets";
+  const create = (answers, status = 400, uploads = {}) =>
+    request("tester", path, { ...input, category, answers, uploads }, status);
+  await create({ [parent]: "yes" });
+  await create({ [parent]: "no", [child]: "not displayed" });
+  await create({ [secret]: "blocked" });
+  await create({ [multi]: '["invalid"]' });
+  await create({ [date]: "2025-02-29" });
+  const { id } = await create(
+    { [parent]: "yes", [child]: "visible", [multi]: '["aa","bb"]' },
+    201,
+    { [file]: { name: "doc.txt", data: "YWJj" } },
+  );
+  assert.equal(await request("tester", "field-file/" + id + "/" + file), "abc");
+  await request("other", "field-file/" + id + "/" + file, undefined, 404);
+  await request("admin", "layout/print", {
+    fields: [child, secret],
+    attributes: ["created"],
+  });
+  await db.query(
+    "insert into messages(ticket,author,internal,body) select id,owner,true,'secret' from tickets where id=$1",
+    [id],
+  );
+  const printed = await request("tester", "print/" + id);
+  assert.equal(printed.answers[0].answer, "visible");
+  assert.ok(!printed.messages.some((m) => m.body === "secret"));
+  await request("admin", "layout/form", {
+    category,
+    roles: ["admin"],
+    companies: [],
+  });
+  await create({});
+  assert.ok(
+    !(await request("tester", "services")).some((s) => s.category === category),
+  );
+});
+test("module records, menu and agenda enforce permissions", async () => {
+  const { id } = await request("admin", "modules", {
+    name: prefix,
+    fields: ["asset"],
+    readers: ["admin"],
+    writers: ["admin"],
+  });
+  await request("admin", "records/" + id, {
+    content: { asset: "terminal" },
+    ticket: null,
+    company: null,
+  });
+  assert.equal(
+    (await request("admin", "records/" + id))[0].content.asset,
+    "terminal",
+  );
+  await request("tester", "records/" + id, undefined, 403);
+  await request("admin", "layout/menu", {
+    section: 3,
+    role: "admin",
+    label: "Metrics",
+    hidden: false,
+    position: 1,
+  });
+  assert.equal((await request("admin", "layout")).menu[0].label, "Metrics");
+  assert.ok((await request("admin", "agenda")).events.length);
+});

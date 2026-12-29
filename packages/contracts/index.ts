@@ -93,7 +93,18 @@ export type ServiceRoute = {
 };
 export type IntakeField = Named & {
   category: string;
-  kind: "text" | "number" | "select" | "textarea";
+  kind:
+    | "text"
+    | "number"
+    | "select"
+    | "textarea"
+    | "multi"
+    | "checkbox"
+    | "date"
+    | "file";
+  preset?: string;
+  logic?: { field: number; value: string; action: "show" | "hide" | "require" };
+  editable?: boolean;
   required: boolean;
   staff_only: boolean;
   hint: string;
@@ -106,7 +117,12 @@ export type Organization = {
   routes: ServiceRoute[];
   customers: (Named & { company: number })[];
 };
-export type FieldAnswer = { name: string; answer: string };
+export type FieldAnswer = {
+  id?: number;
+  file?: boolean;
+  name: string;
+  answer: string;
+};
 export type Macro = {
   id: number;
   title: string;
@@ -376,3 +392,31 @@ export type ControlPanel = {
 };
 export type Issue = { id: number; title: string; url: string | null };
 export type ApiKeyResult = { token: string };
+export type MenuItem = {
+  role: string;
+  section: number;
+  label: string;
+  position: number;
+  hidden: boolean;
+};
+export type PrintSettings = { fields: number[]; attributes: string[] };
+export type Extension = Named & { fields: string[]; writable: boolean };
+export type CustomRecord = {
+  id: number;
+  module: number;
+  ticket: number | null;
+  company: number | null;
+  content: Record<string, string>;
+};
+export type AgendaEntry = {
+  ticket: number;
+  title: string;
+  kind: string;
+  person: number | null;
+  due: string;
+};
+export type Agenda = {
+  events: AgendaEntry[];
+  shifts: (Shift & { team: string })[];
+  teams: Named[];
+};

@@ -294,7 +294,7 @@ test.describe("administrator workflows", () => {
     await expect(fields).toContainText(field);
     await page.getByRole("button", { name: "تیکت جدید", exact: true }).click();
     await page.locator("dialog [name=category]").selectOption("فنی");
-    await expect(page.getByLabel(field)).toBeVisible();
+    await expect(page.getByRole("dialog").getByLabel(field)).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "صندوق تیکت‌ها" }).click();
     await page.getByLabel("افزودن برچسب").selectOption({ label: tag });
@@ -475,5 +475,30 @@ test.describe("administrator workflows", () => {
       .getByRole("button", { name: "لغو کلید" })
       .click();
     await expect(page.getByText(/لغوشده/)).toBeVisible();
+  });
+  test("keyboard shortcuts, print preview, calendar and custom object", async () => {
+    await page.keyboard.press("Alt+n");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByLabel("پیش‌نمایش چاپ").click();
+    await expect(
+      page.locator("dialog .printable article").first(),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "تقویم تیم" }).click();
+    await expect(
+      page.locator("h2").filter({ hasText: "تقویم تیم" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "سفارشی‌سازی" }).click();
+    await page.locator("summary").filter({ hasText: "ساخت ماژول" }).click();
+    const form = page.locator("form").filter({ hasText: "ساخت ماژول جدید" });
+    await form.locator("[name=name]").fill("تجهیزات");
+    await form.locator("textarea").fill("شماره سریال");
+    await form.getByText("ساخت ماژول جدید").click();
+    await page.getByLabel("شماره سریال").fill("sample-330");
+    await page.getByText("ثبت رکورد").click();
+    await expect(
+      page.locator("summary").filter({ hasText: "sample-330" }),
+    ).toBeVisible();
   });
 });

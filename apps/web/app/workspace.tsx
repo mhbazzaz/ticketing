@@ -1,3 +1,4 @@
+import { FieldReport } from "./custom";
 import { Dial } from "./channels";
 import { Boards } from "./boards";
 import {
@@ -188,6 +189,7 @@ export function Workspace({
             <Report />
           </section>
           <Boards {...{ run, me, people, categories }} />
+          {(admin || me.permissions?.includes("tickets")) && <FieldReport />}
           <KnowledgeReport />
         </>
       ) : (

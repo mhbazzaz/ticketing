@@ -45,6 +45,7 @@ async function migrate() {
  grant select,insert,update,delete on integrations,mailboxes,visitors,phonebook to desk_runtime;
  grant select,insert,update,delete on tag_skills,availability,security_settings,units,custom_roles,access_rules,api_keys,endpoints,issues to desk_runtime;
 grant select,insert,delete on audit_events to desk_runtime;
+grant select,insert,update,delete on modules,records,menu_items,shared_fields,form_access,field_files,print_settings to desk_runtime;
  grant usage on all sequences in schema public to desk_runtime`);
     });
   } finally {

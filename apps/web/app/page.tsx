@@ -1,4 +1,6 @@
 "use client";
+import { useLayout, Calendar, Extensions } from "./custom";
+import { PanelsTopLeft } from "lucide-react";
 import { Channels, Caller } from "./channels";
 import { useState, useRef, useEffect } from "react";
 import { Structure } from "./organization";
@@ -68,6 +70,8 @@ const pages = [
   "خانه پشتیبانی",
   "مدیریت پرتال",
   "گفتگو و تماس",
+  "تقویم تیم",
+  "سفارشی‌سازی",
 ];
 const icons = [
   Inbox,
@@ -85,6 +89,8 @@ const icons = [
   House,
   Palette,
   MessageCircle,
+  CalendarDays,
+  PanelsTopLeft,
 ];
 export default function Home() {
   const {
@@ -311,6 +317,40 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
   const categories = services.length
     ? services.map((s) => s.category)
     : defaults;
+  const { data: layout } = useLayout();
+  const nav = pages.map((title, i) => ({
+    i,
+    title: layout?.menu.find((x) => x.section === i)?.label ?? title,
+    position: layout?.menu.find((x) => x.section === i)?.position ?? i,
+    hidden: layout?.menu.find((x) => x.section === i)?.hidden,
+  }));
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (!e.altKey || !canRead || document.querySelector("dialog[open]"))
+        return;
+      if (e.code === "KeyN") {
+        mode({});
+        show(true);
+      } else if (e.code === "KeyS") {
+        if (page !== 0) navigate(0);
+        requestAnimationFrame(() =>
+          document.querySelector<HTMLInputElement>(".search input")?.focus(),
+        );
+      } else if (e.code === "KeyR")
+        document
+          .querySelector<HTMLTextAreaElement>(".compose textarea")
+          ?.focus();
+      else if (e.code === "KeyJ" && page === 0 && rows.length)
+        pick(
+          rows[(rows.findIndex((t) => t.id === selected?.id) + 1) % rows.length]
+            .id,
+        );
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  });
   const props = { me, people, refresh, run, categories, services };
   function navigate(index: number) {
     go(index);
@@ -354,36 +394,43 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
           <span className="nav-label">تیکت جدید</span>
         </button>
         <nav aria-label="بخش‌ها">
-          {pages.map((title, i) => {
-            const Icon = icons[i];
-            return (
-              ((i === 12 && !agent) ||
-                i === 1 ||
-                (i === 0 && canRead) ||
-                i === 9 ||
-                (agent &&
-                  (i === 2 ||
-                    (i === 3 && me.permissions?.includes("reports")) ||
-                    (i === 14 && canRead && me.permissions?.includes("chat")) ||
-                    (i === 11 && me.permissions?.includes("macros")) ||
-                    (i === 7 && me.permissions?.includes("surveys")))) ||
-                (i !== 12 && me.role === "admin")) && (
-                <button
-                  key={i}
-                  aria-current={page === i ? "page" : undefined}
-                  data-section={i === 4 || i === 9 ? "start" : undefined}
-                  className={page === i ? "current" : ""}
-                  onClick={() => navigate(i)}
-                  aria-label={title}
-                  title={title}
-                >
-                  <Icon />
-                  <span className="nav-label">{title}</span>
-                  {i === 0 && <b>{fa(active?.count ?? 0)}</b>}
-                </button>
-              )
-            );
-          })}
+          {nav
+            .filter((x) => !x.hidden)
+            .sort((a, b) => a.position - b.position)
+            .map(({ title, i }) => {
+              const Icon = icons[i];
+              return (
+                ((i === 12 && !agent) ||
+                  i === 1 ||
+                  (i === 0 && canRead) ||
+                  i === 9 ||
+                  (agent &&
+                    ((i === 15 && canRead) ||
+                      (i === 16 && me.permissions?.includes("modules")) ||
+                      i === 2 ||
+                      (i === 3 && me.permissions?.includes("reports")) ||
+                      (i === 14 &&
+                        canRead &&
+                        me.permissions?.includes("chat")) ||
+                      (i === 11 && me.permissions?.includes("macros")) ||
+                      (i === 7 && me.permissions?.includes("surveys")))) ||
+                  (i !== 12 && me.role === "admin")) && (
+                  <button
+                    key={i}
+                    aria-current={page === i ? "page" : undefined}
+                    data-section={i === 4 || i === 9 ? "start" : undefined}
+                    className={page === i ? "current" : ""}
+                    onClick={() => navigate(i)}
+                    aria-label={title}
+                    title={title}
+                  >
+                    <Icon />
+                    <span className="nav-label">{title}</span>
+                    {i === 0 && <b>{fa(active?.count ?? 0)}</b>}
+                  </button>
+                )
+              );
+            })}
         </nav>
         <div className="profile line">
           <Avatar name={me.name} />
@@ -429,7 +476,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
             >
               <Menu />
             </button>
-            <h1>{pages[page]}</h1>
+            <h1>{nav[page].title}</h1>
           </div>
           <div className="line">
             <button
@@ -713,6 +760,18 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
               }
             }}
           />
+        ) : page === 15 ? (
+          <Calendar
+            people={people}
+            open={(id) => {
+              navigate(0);
+              search("#" + id);
+              setTerm("#" + id);
+              pick(id);
+            }}
+          />
+        ) : page === 16 ? (
+          <Extensions {...{ run, me, pages, categories }} />
         ) : page === 14 ? (
           <Channels
             {...props}

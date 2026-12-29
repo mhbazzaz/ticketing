@@ -467,7 +467,10 @@ export function Teamwork({
                   key={version}
                   onSubmit={(e) => {
                     e.preventDefault();
-                    const d = values(e.currentTarget);
+                    const d = values(e.currentTarget),
+                      invites = new FormData(e.currentTarget)
+                        .getAll("invites")
+                        .map(Number);
                     run(async () => {
                       if (!d.day) throw Error("تاریخ فعالیت را انتخاب کنید");
                       const due = new Date(d.day + "T" + d.time);
@@ -475,6 +478,7 @@ export function Teamwork({
                         title: d.title,
                         kind: d.kind,
                         person: Number(d.person),
+                        invites,
                         due: due.toISOString(),
                         reminder: d.remind
                           ? new Date(
@@ -499,6 +503,16 @@ export function Teamwork({
                         <option value="task">وظیفه</option>
                         <option value="meeting">جلسه</option>
                         <option value="call">تماس</option>
+                      </select>
+                    </label>
+                    <label>
+                      دعوت همکاران
+                      <select multiple name="invites">
+                        {staff.map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {x.name}
+                          </option>
+                        ))}
                       </select>
                     </label>
                     <label>

@@ -121,3 +121,6 @@ Use نظرسنجی‌ها to preview and order optional or required questions, a
 
 ### Organization and access
 In امنیت و دسترسی, configure roles, organization units, agent company/team restrictions, assignment availability, security policy, service keys and webhook subscriptions. Customer access stays owner-only. Read the deployment guide before enabling an IP allowlist or directory login. The read API is described at /api/openapi.json. Operator keys are organization-wide within the selected resource scopes.
+
+### Customization
+ساختار و فرم‌ها supports conditions on previous fields, reuse across services and staff-only inputs. Use سفارشی‌سازی to restrict a form by company and role, configure the printed public conversation, rename or reorder menu items, and define lightweight records. تقویم تیم shows activities, shifts and upcoming deadlines. Alt+N opens intake, Alt+S focuses inbox search, Alt+J advances and Alt+R focuses reply.

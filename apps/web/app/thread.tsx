@@ -1,3 +1,4 @@
+import { PrintTicket } from "./custom";
 import { Issues } from "./control";
 import { Dial } from "./channels";
 import { Decision } from "./engine";
@@ -42,8 +43,8 @@ export type Props = {
   run: Run;
   refresh: () => Promise<unknown>;
 };
-async function attachment(form: HTMLFormElement) {
-  const file = new FormData(form).get("file") as File;
+async function attachment(form: HTMLFormElement, key = "file") {
+  const file = new FormData(form).get(key) as File;
   if (!file?.size) return;
   if (file.size > 2097152) throw Error("حجم فایل باید کمتر از ۲ مگابایت باشد");
   const data = await new Promise<string>((resolve, reject) => {
@@ -91,6 +92,10 @@ export function Create({
   const { data: fields = [] } = useSWR<IntakeField[]>("fields", (k: string) =>
     api<IntakeField[]>(k),
   );
+  const [inputs, change] = useState<Record<string, string>>({});
+  const visible = fields.filter(
+    (f) => f.category === category && f.editable !== false,
+  );
   const current = services.find((s) => s.category === category);
   const [topic, subject] = useState(""),
     [detail, describe] = useState("");
@@ -109,6 +114,17 @@ export function Create({
     >
       <form
         className="modal-form"
+        onChange={(e) => {
+          const form = new FormData(e.currentTarget);
+          change(
+            Object.fromEntries(
+              visible.map((f) => [
+                String(f.id),
+                String(form.get("field-" + f.id) ?? ""),
+              ]),
+            ),
+          );
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
@@ -120,9 +136,30 @@ export function Create({
                 ...data,
                 kind,
                 answers: Object.fromEntries(
-                  Object.entries(data)
-                    .filter(([k]) => k.startsWith("field-"))
-                    .map(([k, v]) => [k.slice(6), v]),
+                  visible.flatMap((f) => {
+                    const key = "field-" + f.id;
+                    if (f.kind === "file" || !data[key]) return [];
+                    return [
+                      [
+                        f.id,
+                        f.kind === "multi"
+                          ? JSON.stringify(new FormData(form).getAll(key))
+                          : data[key],
+                      ],
+                    ];
+                  }),
+                ),
+                uploads: Object.fromEntries(
+                  (
+                    await Promise.all(
+                      visible
+                        .filter((f) => f.kind === "file")
+                        .map(async (f) => [
+                          f.id,
+                          await attachment(form, "field-" + f.id),
+                        ]),
+                    )
+                  ).filter(([, v]) => v),
                 ),
                 owner: Number(data.owner) || undefined,
                 file: await attachment(form),
@@ -203,36 +240,74 @@ export function Create({
               <input name="answer" required minLength={2} maxLength={180} />
             </label>
           )}
-          {fields
-            .filter((f) => f.category === category)
-            .map((f) => {
-              const attrs = { name: "field-" + f.id, required: f.required };
-              return (
-                <label key={f.id}>
-                  {f.name}
-                  {f.required ? " *" : ""}
-                  {f.staff_only ? " · داخلی" : ""}
-                  {f.kind === "select" ? (
-                    <select {...attrs}>
+          {visible.map((f) => {
+            const l = f.logic,
+              m =
+                l &&
+                (inputs[l.field] ??
+                  visible.find((x) => x.id === l.field)?.preset ??
+                  "") === l.value;
+            if (
+              l &&
+              ((l.action === "show" && !m) || (l.action === "hide" && m))
+            )
+              return null;
+            const attrs = {
+              name: "field-" + f.id,
+              required: !!(f.required || (l?.action === "require" && m)),
+            };
+            return (
+              <label key={category + f.id}>
+                {f.name}
+                {attrs.required ? " *" : ""}
+                {f.staff_only ? " · داخلی" : ""}
+                {f.kind === "select" || f.kind === "multi" ? (
+                  <select
+                    {...attrs}
+                    multiple={f.kind === "multi"}
+                    defaultValue={
+                      f.kind === "multi"
+                        ? f.options.filter((o) =>
+                            f.preset?.includes('"' + o + '"'),
+                          )
+                        : f.preset
+                    }
+                  >
+                    {f.kind === "select" && (
                       <option value="">انتخاب کنید</option>
-                      {f.options.map((o) => (
-                        <option key={o}>{o}</option>
-                      ))}
-                    </select>
-                  ) : f.kind === "textarea" ? (
-                    <textarea {...attrs} maxLength={4000} />
-                  ) : (
-                    <input
-                      {...attrs}
-                      type={f.kind}
-                      step={f.kind === "number" ? "any" : undefined}
-                      maxLength={4000}
-                    />
-                  )}
-                  {f.hint && <small>{f.hint}</small>}
-                </label>
-              );
-            })}
+                    )}
+                    {f.options.map((o) => (
+                      <option key={o}>{o}</option>
+                    ))}
+                  </select>
+                ) : f.kind === "textarea" ? (
+                  <textarea
+                    {...attrs}
+                    defaultValue={f.preset}
+                    maxLength={4000}
+                  />
+                ) : f.kind === "checkbox" ? (
+                  <input
+                    {...attrs}
+                    type="checkbox"
+                    value="true"
+                    defaultChecked={f.preset === "true"}
+                  />
+                ) : f.kind === "file" ? (
+                  <input {...attrs} type="file" />
+                ) : (
+                  <input
+                    {...attrs}
+                    defaultValue={f.preset}
+                    type={f.kind}
+                    step={f.kind === "number" ? "any" : undefined}
+                    maxLength={4000}
+                  />
+                )}
+                {f.hint && <small>{f.hint}</small>}
+              </label>
+            );
+          })}
           <Suggestions
             run={run}
             close={close}
@@ -385,6 +460,7 @@ export function Thread({
               t.channel
             ]}
           <span className={"badge " + t.status}>{status[t.status]}</span>
+          <PrintTicket t={t} run={run} />
           {agent && <Teamwork {...{ id, me, people, run }} />}
         </div>
         {viewers.length > 0 && (
@@ -532,7 +608,12 @@ export function Thread({
             <summary>مشخصات درخواست · {fa(t.answers.length)}</summary>
             {t.answers.map((a, i) => (
               <p key={i}>
-                <b>{a.name}</b> · <bdi>{a.answer}</bdi>
+                <b>{a.name}</b> ·{" "}
+                {a.file ? (
+                  <a href={"/api/field-file/" + id + "/" + a.id}>{a.answer}</a>
+                ) : (
+                  <bdi>{a.answer}</bdi>
+                )}
               </p>
             ))}
           </details>

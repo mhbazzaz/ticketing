@@ -50,6 +50,7 @@ const view = z.object({
 const task = z
   .object({
     kind: z.enum(["task", "call", "meeting"]),
+    invites: z.array(id).max(25).default([]),
     title,
     person: id,
     due: z.iso.datetime(),
@@ -280,6 +281,20 @@ export class TicketTools {
         "select desk_notice($1,$2,'فعالیت جدید برای شما ثبت شد')",
         [a.person, ticket],
       );
+      for (const guest of new Set(a.invites)) {
+        if (guest === a.person) continue;
+        await one(
+          db,
+          "insert into activities(ticket,title,kind,person,due,reminder) select $1,$2,$3,id,$5,$6 from users where id=$4 and visible_ticket($4,$1) and " +
+            allowed +
+            " returning id",
+          [ticket, a.title, a.kind, guest, a.due, a.reminder],
+        );
+        await db.query("select desk_notice($1,$2,'دعوت به فعالیت')", [
+          guest,
+          ticket,
+        ]);
+      }
       return result;
     });
   }
