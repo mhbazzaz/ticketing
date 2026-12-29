@@ -610,7 +610,10 @@ export function Thread({
             </div>
           </div>
         )}
-        {!agent && done(t) && <Feedback ticket={id} run={run} />}
+        {(!agent ||
+          me.role === "admin" ||
+          me.permissions?.includes("surveys")) &&
+          done(t) && <Feedback phone={agent} ticket={id} run={run} />}
       </div>
       <form
         className={"compose " + (note ? "note" : "")}

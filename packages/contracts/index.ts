@@ -228,3 +228,41 @@ export type ApprovalStep = {
   decided: string | null;
   eligible: boolean;
 };
+export type Question = {
+  type: string;
+  label: string;
+  options?: string[];
+  scores?: number[];
+  required?: boolean;
+};
+export type SurveyResult = {
+  ticket: number;
+  source: "portal" | "phone";
+  answers: (string | string[] | number | null)[];
+  score: string | null;
+  category: string;
+  agent: string | null;
+  created: string;
+};
+export type Widget = {
+  dataset: string;
+  group: string;
+  second?: string;
+  metric: string;
+  chart: string;
+  wide: boolean;
+  from?: string;
+  to?: string;
+  category?: string;
+};
+export type Board = {
+  id?: number;
+  version?: number;
+  owner?: number;
+  name: string;
+  widgets: Widget[];
+  team: number | null;
+  person: number | null;
+  editable: boolean;
+};
+export type Segment = { label: string; value: number | null; total: number };

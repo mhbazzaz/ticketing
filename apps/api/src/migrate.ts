@@ -41,6 +41,7 @@ async function migrate() {
  grant delete on bulletins,resources to desk_runtime;
  grant select,insert,update,delete on engine_rules,pauses,skills,ticket_team to desk_runtime;
  grant select,insert,update on signoffs to desk_runtime;
+ grant select,insert,update,delete on boards,calls to desk_runtime;
  grant usage on all sequences in schema public to desk_runtime`);
     });
   } finally {

@@ -426,4 +426,11 @@ test.describe("administrator workflows", () => {
       await client.close();
     }
   });
+  test("wallboard opens and exits by keyboard", async () => {
+    await page.getByRole("button", { name: "گزارش‌ها" }).click();
+    await page.getByText("نمایش تمام‌صفحه").click();
+    await expect(page.locator("dialog[open]")).toContainText("خروج از نمایش");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
 });

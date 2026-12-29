@@ -24,22 +24,46 @@ export class SurveysService {
     return this.repo.results(id);
   }
   completed(u: User, ticket: number) {
+    if (u.role !== "customer") {
+      permit(u, "tickets");
+      permit(u, "surveys");
+      return this.repo.completed(ticket, null);
+    }
     return this.repo.completed(ticket, u.id);
   }
   async submit(u: User, id: number, data: unknown) {
-    const { ticket, answers } = parse(dto.response, data);
+    const { ticket, answers, source } = parse(dto.response, data);
+    if (source === "phone") {
+      permit(u, "surveys");
+      permit(u, "tickets");
+    }
     const { questions } = await this.repo.survey(id);
-    if (
-      questions.length !== answers.length ||
-      questions.some((q, i) => {
-        const a = answers[i];
-        return q.type === "rating"
-          ? typeof a !== "number"
-          : typeof a !== "string" ||
-              (q.type === "choice" && !q.options.includes(a));
-      })
-    )
-      throw new BadRequestException();
-    return this.repo.submit(id, u.id, ticket, answers);
+    if (questions.length !== answers.length) throw new BadRequestException();
+    let score: number | null = questions.some((q) => q.scores) ? 0 : null;
+    questions.forEach((q, i) => {
+      const a = answers[i];
+      if (a === null && q.required === false) return;
+      if (q.type === "text" && typeof a === "string") return;
+      if (q.type === "yesno" && (a === "بله" || a === "خیر")) return;
+      if (
+        typeof a === "number" &&
+        (q.type === "nps" || (q.type === "rating" && a >= 1 && a <= 5))
+      )
+        return;
+      const picks =
+        q.type === "multi" && Array.isArray(a)
+          ? a
+          : q.type === "choice" && typeof a === "string"
+            ? [a]
+            : [];
+      if (!picks.length || new Set(picks).size !== picks.length)
+        throw new BadRequestException();
+      for (const v of picks) {
+        const index = q.options?.indexOf(v) ?? -1;
+        if (index < 0) throw new BadRequestException();
+        if (q.scores) score = (score ?? 0) + q.scores[index];
+      }
+    });
+    return this.repo.submit(id, u.id, ticket, answers, source, score);
   }
 }

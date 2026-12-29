@@ -2147,3 +2147,55 @@ html[data-theme="dark"] textarea::placeholder {
     grid-template-columns: 1fr;
   }
 }
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 1rem;
+}
+.board-grid section {
+  min-width: 0;
+  align-content: start;
+  padding: 1rem;
+  border: 1px solid #8795a52f;
+  border-radius: 1rem;
+}
+.segments {
+  display: grid;
+  gap: 0.35rem;
+  overflow: auto;
+  max-height: 24rem;
+}
+.segments button {
+  justify-content: space-between;
+  white-space: normal;
+  height: auto;
+  min-height: 2.6rem;
+  overflow-wrap: anywhere;
+}
+.segments progress {
+  min-width: 2rem;
+  width: 35%;
+  accent-color: var(--primary);
+}
+.segments.kpi b {
+  font-size: 2rem;
+}
+dialog.wall {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  max-height: none;
+  max-width: none;
+  height: 100dvh;
+  width: 100%;
+  padding: 3vw;
+  background: Canvas;
+  color: CanvasText;
+  font-size: 1.55rem;
+}
+.wall .segments button {
+  font-size: inherit;
+}
+.wall .segments + button {
+  display: none;
+}

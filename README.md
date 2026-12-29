@@ -112,3 +112,6 @@ Customers start on **خانه پشتیبانی** with knowledge search, recent t
 Under **گردش کار**, use **مهارت‌های کارشناسان** and **قوانین پیشرفته**. Service skills help prioritize qualified team members. Conditions combine with AND. Lower rule numbers run first, then older IDs. A matching rule can stop later rules for the same event. A fixed assignee, round robin, least open or skill-based assignment can be combined with priority, status, tags, field changes, notifications, watchers, a task, an initial reply, escalation or approval steps.
 
 An approval selector can name a staff member, team or base role. A matching approver decides one step at a time. Parallel steps can be decided in any order. Rejection ends the process. Comments are stored as private timeline messages.
+
+### Survey and report designer
+Use نظرسنجی‌ها to preview and order optional or required questions, add numeric weights in option order, and filter or download responses. Staff with both survey and ticket permissions can record phone answers on finished tickets. In گزارش‌ها, add a preset or build a chart, save it privately or share its configuration, and open the wallboard. Escape leaves wallboard mode.

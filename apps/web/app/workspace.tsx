@@ -1,3 +1,4 @@
+import { Boards } from "./boards";
 import {
   canEdit,
   ArticleForm,
@@ -185,6 +186,7 @@ export function Workspace({
           <section className="breakdown">
             <Report />
           </section>
+          <Boards {...{ run, me, people, categories }} />
           <KnowledgeReport />
         </>
       ) : (

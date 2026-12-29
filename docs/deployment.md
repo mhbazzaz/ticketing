@@ -65,3 +65,5 @@ Set the public hostname's DNS A or AAAA records to your proxy, provision TLS, fo
 
 Migration 011 preserves existing simple flows as the initial routing stage. Advanced rules execute in the originating transaction. A rule write does not recursively dispatch the same event. Round robin serializes the cursor on the matching rule row. If a team has no eligible member the system falls back to an administrator. Verify the roster, permissions and approvers before enabling a rule. The optional approval pause excludes pending tickets from escalation and shifts their deadlines by elapsed approval time on completion.
 The inbound JSON email relay should forward Auto-Submitted and Precedence as autoSubmitted and precedence. Automated replies, lists, bulk senders and the configured sending address are ignored.
+
+Migration 012 adds survey metadata, boards and call storage. No new credentials. Wallboards refresh every 15–300 seconds while visible. Plan for up to 16 queries per board per interval. Editors can change chart configuration but only owners can delete or re-share. Exports contain business data and should be handled accordingly.

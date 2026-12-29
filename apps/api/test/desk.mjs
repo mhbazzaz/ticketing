@@ -1098,3 +1098,69 @@ test("ordered automation routes by team, stops and enforces sequential approvals
     loads[0].id,
   );
 });
+test("phone survey scores multiple choices once, accepts zero NPS and rejects impersonation", async () => {
+  const ticket = (await request("tester", "tickets", input)).id;
+  await request(
+    "admin",
+    "tickets/" + ticket,
+    { status: "resolved" },
+    200,
+    "PATCH",
+  );
+  const { id } = await request("admin", "surveys", {
+    title: prefix,
+    questions: [
+      { type: "multi", label: "choose", options: ["a", "b"], scores: [3, 7] },
+      { type: "text", label: "comment", required: false },
+      { type: "nps", label: "NPS" },
+      { type: "yesno", label: "OK" },
+    ],
+  });
+  const path = "surveys/" + id,
+    data = { ticket, source: "phone", answers: [["a", "b"], null, 0, "بله"] };
+  await request("tester", path, data, 403);
+  await request(
+    "admin",
+    path,
+    { ...data, answers: [["a", "a"], null, 0, "بله"] },
+    400,
+  );
+  await request("admin", path, data);
+  const [row] = await request("admin", path);
+  assert.equal(Number(row.score), 10);
+  assert.equal(row.source, "phone");
+  await request("tester", path, { ...data, source: "portal" }, 404);
+});
+test("board ACL, version conflict and drilldown", async () => {
+  const widget = {
+    dataset: "surveys",
+    group: "source",
+    metric: "points",
+    chart: "bar",
+    wide: true,
+  };
+  const b = await request("admin", "boards", {
+    name: prefix,
+    widgets: [widget],
+    team: null,
+    person: null,
+    editable: false,
+  });
+  await request("tester", "boards", undefined, 403);
+  await request("admin", "boards", b);
+  await request("admin", "boards", b, 404);
+  const rows = await request("admin", "boards/query", { widget });
+  assert.equal(rows.find((r) => r.label === "phone").value, 10);
+  assert.ok(
+    (await request("admin", "boards/query", { widget, label: "phone" })).length,
+  );
+  for (const [dataset, group, metric] of [
+    ["knowledge", "article", "count"],
+    ["tickets", "age", "late"],
+    ["calls", "direction", "duration"],
+  ])
+    await request("admin", "boards/query", {
+      widget: { ...widget, dataset, group, metric },
+    });
+  await request("admin", "boards/" + b.id, undefined, 200, "DELETE");
+});

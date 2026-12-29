@@ -36,25 +36,32 @@ export class SurveysRepository {
   async results(id: number) {
     return (
       await this.db.query(
-        "select ticket,answers,created from answers where survey=$1 order by created desc",
+        "select ticket,answers,a.created,a.source,a.score,t.category,u.name as agent from answers a join tickets t on t.id=a.ticket left join users u on u.id=t.agent where survey=$1 order by a.created desc",
         [id],
       )
     ).rows;
   }
-  async completed(ticket: number, uid: number) {
+  async completed(ticket: number, uid: number | null) {
     return (
       await this.db.query(
-        "select survey from answers a join tickets t on a.ticket=t.id where owner=$1 and ticket=$2",
+        "select survey from answers a join tickets t on a.ticket=t.id where ($1::int is null or owner=$1) and ticket=$2",
         [uid, ticket],
       )
     ).rows.map((r) => r.survey);
   }
-  submit(id: number, uid: number, ticket: number, answers: unknown[]) {
+  submit(
+    id: number,
+    uid: number,
+    ticket: number,
+    answers: unknown[],
+    source: string,
+    score: number | null,
+  ) {
     return one<{ ticket: number }>(
       this.db,
-      `insert into answers(survey,ticket,answers)
-select $1,t.id,$4 from tickets t join surveys s on s.id=$1 where t.id=$2 and owner=$3 and status in ('closed','resolved') and active for share of s,t on conflict do nothing returning ticket`,
-      [id, ticket, uid, JSON.stringify(answers)],
+      `insert into answers(survey,ticket,answers,source,actor,score)
+select $1,t.id,$4,$5,$3,$6 from tickets t join surveys s on s.id=$1 where t.id=$2 and ($5='phone' or owner=$3) and status in ('closed','resolved') and active for share of s,t on conflict do nothing returning ticket`,
+      [id, ticket, uid, JSON.stringify(answers), source, score],
     );
   }
 }

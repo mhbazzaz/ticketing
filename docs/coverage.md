@@ -54,3 +54,6 @@ The API tests cover company-specific announcements and downloads, complaint tagg
 ## Advanced rules
 
 Integration cases verify round robin, least-open assignment, ordering, stop processing, approval ordering, comment privacy and staff rights. Existing basic flows remain the first stage. Generic webhook actions, online staffing schedules and tag-specific skills are outstanding. Viewer presence records the last ticket viewed and does not indicate availability for assignment.
+
+### Survey and analytics update
+Multi-select, yes/no and NPS join existing answer formats. Scored choice weights sum across all selected options. Ratings and NPS are independent of weighted totals. An unscored survey has no points average. A phone response and a portal response compete for the same unique slot. Dashboard widgets group one or two dimensions by dataset, support date/service filters and CSV, and open up to 200 recent matches. Share a report as a single-widget board. Sharing does not grant resource permissions. Date buckets use Tehran time. Calls require call ingestion. Current limitations include grouping same-name agents together and line charts designed for nonnegative measures.
