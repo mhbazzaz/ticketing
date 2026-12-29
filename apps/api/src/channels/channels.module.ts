@@ -1,3 +1,6 @@
+import { Widget } from "./widget";
+import { Mailbox } from "./mailbox";
+import { Bridge } from "./bridge";
 import { TicketsModule } from "../tickets/tickets.module";
 import { OutboxService } from "./outbox.service";
 import { Module } from "@nestjs/common";
@@ -6,8 +9,8 @@ import { ChannelsService } from "./channels.service";
 import { ChannelsRepository } from "./channels.repository";
 @Module({
   imports: [TicketsModule],
-  controllers: [ChannelsController],
-  providers: [ChannelsRepository, ChannelsService, OutboxService],
+  controllers: [Widget, Bridge, ChannelsController],
+  providers: [Mailbox, ChannelsRepository, ChannelsService, OutboxService],
   exports: [ChannelsService],
 })
 export class ChannelsModule {}

@@ -57,3 +57,6 @@ Integration cases verify round robin, least-open assignment, ordering, stop proc
 
 ### Survey and analytics update
 Multi-select, yes/no and NPS join existing answer formats. Scored choice weights sum across all selected options. Ratings and NPS are independent of weighted totals. An unscored survey has no points average. A phone response and a portal response compete for the same unique slot. Dashboard widgets group one or two dimensions by dataset, support date/service filters and CSV, and open up to 200 recent matches. Share a report as a single-widget board. Sharing does not grant resource permissions. Date buckets use Tehran time. Calls require call ingestion. Current limitations include grouping same-name agents together and line charts designed for nonnegative measures.
+
+### Channels update
+IMAP over TLS (no POP), signed messenger/PBX gateways, SMS provider choice and web chat are implemented. The browser console lists up to 200 recent chats/calls. Visitor history shows the latest 100 public messages. Visitors can upload files, with agent attachments shown by filename only. No typing indicator. Teams use existing service and chat rules. Call duration and recording updates require bridge events. No live vendor certification or delivery testing. The included fakes exercise protocol parsing and signatures.

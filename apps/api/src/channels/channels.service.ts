@@ -11,7 +11,7 @@ export class ChannelsService {
     private repo: ChannelsRepository,
     private tickets: Tickets,
   ) {}
-  private receive(e: dto.Event) {
+  receive(e: dto.Event) {
     return this.repo.receive(
       e,
       (db, id) =>
@@ -22,7 +22,7 @@ export class ChannelsService {
           {
             channel: "portal",
             subject: e.subject,
-            category: "سایر",
+            category: e.category ?? "سایر",
             priority: "normal",
             body: e.body,
             answer: e.from,
@@ -43,6 +43,12 @@ export class ChannelsService {
       !timingSafeEqual(actual, expected)
     )
       throw new UnauthorizedException();
+    return this.mail(data);
+  }
+  mail(
+    data: unknown,
+    settings: Partial<Pick<dto.Event, "category" | "team" | "files">> = {},
+  ) {
     const mail = parse(dto.mail, data);
     if (
       (mail.autoSubmitted && mail.autoSubmitted.toLowerCase() !== "no") ||
@@ -51,7 +57,7 @@ export class ChannelsService {
       mail.from.toLowerCase() === process.env.MAIL_FROM?.toLowerCase()
     )
       return { ignored: true };
-    return this.receive({ ...mail, channel: "email" });
+    return this.receive({ ...mail, ...settings, channel: "email" });
   }
   async twilio(
     route: "voice" | "messages",
@@ -73,13 +79,17 @@ export class ChannelsService {
       throw new UnauthorizedException();
     if (route === "voice") {
       const c = parse(dto.call, data);
-      await this.receive({
+      const { ticket } = await this.receive({
         channel: "phone",
         id: c.CallSid,
         from: c.From,
         body: c.From,
         subject: "تماس ورودی",
       });
+      await this.repo.db.query(
+        "insert into calls(external_id,direction,caller,recipient,ticket) values($1,'inbound',$2,$3,$4) on conflict do nothing",
+        ["twilio:" + c.CallSid, c.From, data.To ?? "", ticket],
+      );
       const response = new twilio.twiml.VoiceResponse();
       if (process.env.DESK_PHONE) response.dial(process.env.DESK_PHONE);
       else response.hangup();

@@ -12,6 +12,7 @@ const rights = {
   macros: "مدیریت پاسخ‌های آماده",
   kb_edit: "نگارش دانشنامه",
   kb_publish: "تأیید انتشار دانشنامه",
+  chat: "نظارت گفتگو",
 };
 export function Security({
   me,

@@ -1,4 +1,5 @@
 "use client";
+import { Channels, Caller } from "./channels";
 import { useState, useRef, useEffect } from "react";
 import { Structure } from "./organization";
 import type { Tag } from "@desk/contracts";
@@ -66,6 +67,7 @@ const pages = [
   "پاسخ‌های آماده",
   "خانه پشتیبانی",
   "مدیریت پرتال",
+  "گفتگو و تماس",
 ];
 const icons = [
   Inbox,
@@ -82,6 +84,7 @@ const icons = [
   MessagesSquare,
   House,
   Palette,
+  MessageCircle,
 ];
 export default function Home() {
   const {
@@ -361,6 +364,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                 (agent &&
                   (i === 2 ||
                     (i === 3 && me.permissions?.includes("reports")) ||
+                    (i === 14 && canRead && me.permissions?.includes("chat")) ||
                     (i === 11 && me.permissions?.includes("macros")) ||
                     (i === 7 && me.permissions?.includes("surveys")))) ||
                 (i !== 12 && me.role === "admin")) && (
@@ -444,6 +448,16 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                 run={run}
                 me={me}
                 openTicket={(id) => {
+                  navigate(0);
+                  search("#" + id);
+                  setTerm("#" + id);
+                  pick(id);
+                }}
+              />
+            )}
+            {agent && canRead && (
+              <Caller
+                open={(id) => {
                   navigate(0);
                   search("#" + id);
                   setTerm("#" + id);
@@ -697,6 +711,16 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                 setTerm("#" + id);
                 pick(id);
               }
+            }}
+          />
+        ) : page === 14 ? (
+          <Channels
+            {...props}
+            open={(id) => {
+              navigate(0);
+              search("#" + id);
+              setTerm("#" + id);
+              pick(id);
             }}
           />
         ) : page === 13 && me.role === "admin" ? (

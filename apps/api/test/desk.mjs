@@ -15,6 +15,8 @@ const server = spawn(process.execPath, ["dist/main.js"], {
     DATABASE_URL: url,
     PORT: "4099",
     INBOUND_EMAIL_TOKEN: prefix,
+    PBX_SECRET: prefix,
+    MESSENGER_SECRET: prefix,
     OUTBOX_ENABLED: "false",
     TWILIO_AUTH_TOKEN: prefix,
     PUBLIC_URL: "https://desk.example.org",
@@ -1163,4 +1165,101 @@ test("board ACL, version conflict and drilldown", async () => {
       widget: { ...widget, dataset, group, metric },
     });
   await request("admin", "boards/" + b.id, undefined, 200, "DELETE");
+});
+import { sign } from "../dist/channels/bridge.js";
+import { decode } from "../dist/channels/mailbox.js";
+import { HttpBridge, Kavenegar } from "../dist/channels/providers.js";
+test("widget requires matching origin and private token, isolates notes and blocks", async () => {
+  const origin = "https://desk.example.org";
+  const { settings } = await request("admin", "integrations");
+  await request("admin", "integrations", {
+    ...settings,
+    origins: [origin, "https://other.example.org"],
+    pbx: true,
+    messenger: true,
+  });
+  const widget = (action, data, site = origin) =>
+    fetch(base + "widget/" + action, {
+      method: "POST",
+      headers: { origin: site, "content-type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  assert.equal(
+    (await widget("start", { body: "hello" }, "https://unknown.example.org"))
+      .status,
+    403,
+  );
+  const start = await widget("start", { body: "hello", email: email("admin") });
+  assert.equal(start.status, 201);
+  const { token, ticket } = await start.json();
+  assert.equal(
+    (await widget("read", { token }, "https://other.example.org")).status,
+    404,
+  );
+  await db.query(
+    "insert into messages(ticket,body,author,internal) select id,'secret',owner,true from tickets where id=$1",
+    [ticket],
+  );
+  assert.equal(
+    (await (await widget("read", { token })).json()).messages.length,
+    1,
+  );
+  await request("admin", "chats", { ticket, action: "block" });
+  assert.equal((await widget("send", { token, body: "test" })).status, 404);
+});
+test("signed bridge events are idempotent and messenger threads continue", async () => {
+  const post = async (kind, data, secret = prefix) => {
+    const stamp = String(Math.floor(Date.now() / 1000));
+    return fetch(base + "hooks/bridge/" + kind, {
+      method: "POST",
+      headers: {
+        "x-signature": sign(secret, stamp, data),
+        "x-time": stamp,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(data),
+    });
+  };
+  const call = { id: prefix, from: "+989121112222", to: "+989121112223" };
+  assert.equal((await post("pbx", call, "wrong")).status, 401);
+  const first = await (await post("pbx", call)).json();
+  assert.ok(first.ticket);
+  assert.equal(
+    (await (await post("pbx", { ...call, duration: 50 })).json()).ticket,
+    first.ticket,
+  );
+  const msg = { id: prefix, from: "visitor", body: "hello" };
+  const a = await (await post("messenger", msg)).json();
+  assert.ok(a.ticket);
+  assert.equal(
+    (await (await post("messenger", { ...msg, id: randomUUID() })).json())
+      .ticket,
+    a.ticket,
+  );
+});
+test("MIME parsing and outbound bridges use local fakes", async () => {
+  const parsed = await decode(
+    Buffer.from(
+      "From: user@example.org\r\nSubject: Help\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>",
+    ),
+    "TEST",
+  );
+  assert.equal(parsed.mail.body, "Hi");
+  process.env.PBX_SECRET = prefix;
+  process.env.PBX_URL = "https://example.org/call";
+  await new HttpBridge(async (url, opts) => {
+    assert.equal(
+      opts.headers["x-signature"],
+      sign(prefix, opts.headers["x-time"], JSON.parse(opts.body)),
+    );
+    return new Response();
+  }).send({ id: "42", kind: "pbx", payload: { to: "+989121112222" } });
+  process.env.KAVENEGAR_KEY = prefix;
+  const k = new Kavenegar(db, async () =>
+    Response.json({
+      return: { status: 200 },
+      entries: [{ messageid: 7, status: 10 }],
+    }),
+  );
+  assert.equal((await k.request("status", {}))[0].status, 10);
 });

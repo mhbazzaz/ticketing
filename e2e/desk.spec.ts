@@ -433,4 +433,30 @@ test.describe("administrator workflows", () => {
     await page.keyboard.press("Escape");
     await expect(page.locator("dialog[open]")).toHaveCount(0);
   });
+  test("embedded widget starts a ticket and displays public replies", async () => {
+    const settings = (
+      await (await page.request.get("/api/integrations")).json()
+    ).settings;
+    const headers = { "x-desk": "1" };
+    const origin = new URL(page.url()).origin;
+    expect(
+      (
+        await page.request.post("/api/integrations", {
+          headers,
+          data: { ...settings, origins: [origin] },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    await page.addScriptTag({ url: "/rasa.js" });
+    await page.getByRole("button", { name: "گفتگو", exact: true }).click();
+    const widget = page.locator("aside").filter({ has: page.getByRole("log") });
+    await widget.getByLabel("پیام", { exact: true }).fill("درخواست از ابزارک");
+    await widget.getByText("ارسال پیام").click();
+    await expect(widget.getByRole("log")).toContainText("درخواست از ابزارک");
+    await page.getByRole("button",{name:"گفتگو",exact:true}).click();
+    await page.getByText("گفتگو و تماس", { exact: true }).click();
+    await expect(
+      page.locator("summary").filter({ hasText: "مهمان" }).first(),
+    ).toBeVisible();
+  });
 });

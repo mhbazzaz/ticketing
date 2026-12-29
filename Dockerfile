@@ -28,6 +28,7 @@ CMD ["node","apps/api/dist/main.js"]
 FROM runtime AS web
 WORKDIR /desk/apps/web
 COPY --from=build --chown=node:node /desk/apps/web/.next ./.next
+COPY --from=build /desk/apps/web/public ./public
 COPY --from=build /desk/apps/web/next.config.mjs ./
 ENV INTERNAL_API=http://api:4000
 CMD ["node","../../node_modules/next/dist/bin/next","start","-H","0.0.0.0"]

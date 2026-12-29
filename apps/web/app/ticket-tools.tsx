@@ -307,7 +307,7 @@ export function Notices({
             {data && (
               <>
                 <div className="line">
-                  {(["inbox", "mail"] as const).map((k) => (
+                  {(["inbox", "mail", "sms"] as const).map((k) => (
                     <label key={k} className="check">
                       <input
                         type="checkbox"
@@ -317,13 +317,18 @@ export function Notices({
                             await api("preferences", {
                               mail: data.mail,
                               inbox: data.inbox,
+                              sms: data.sms,
                               [k]: !data[k],
                             });
                             await mutate();
                           })
                         }
                       />
-                      {k === "mail" ? "ایمیل" : "داخل سامانه"}
+                      {k === "sms"
+                        ? "پیامک"
+                        : k === "mail"
+                          ? "ایمیل"
+                          : "داخل سامانه"}
                     </label>
                   ))}
                 </div>

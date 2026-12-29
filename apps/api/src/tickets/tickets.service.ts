@@ -85,7 +85,7 @@ export class Tickets {
     author: number,
     owner: number,
     input: Create,
-    provider?: Create["channel"] | "sms" | "whatsapp",
+    provider?: Create["channel"] | "sms" | "messenger" | "whatsapp",
   ) {
     const service = await this.repo.customer(db, owner, input.category);
     if (service.field && !input.answer) throw new BadRequestException();
@@ -123,8 +123,14 @@ export class Tickets {
       await db.query("select run_engine($1,'chat')", [ticket.id]);
     return ticket;
   }
-  async follow(db: Connection, owner: number, key: number, body: string) {
-    await this.repo.append(db, key, owner, { body, internal: false });
+  async follow(
+    db: Connection,
+    owner: number,
+    key: number,
+    body: string,
+    file?: Create["file"],
+  ) {
+    await this.repo.append(db, key, owner, { body, file, internal: false });
     await this.repo.onReply(db, key, true);
     await db.query("select run_engine($1,'reply')", [key]);
   }

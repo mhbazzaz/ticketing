@@ -115,3 +115,6 @@ An approval selector can name a staff member, team or base role. A matching appr
 
 ### Survey and report designer
 Use نظرسنجی‌ها to preview and order optional or required questions, add numeric weights in option order, and filter or download responses. Staff with both survey and ticket permissions can record phone answers on finished tickets. In گزارش‌ها, add a preset or build a chart, save it privately or share its configuration, and open the wallboard. Escape leaves wallboard mode.
+
+### Channels
+گفتگو و تماس lists chats, calls, and administrator connection settings. Configure exact origins and copy the provided script tag into the host page. Conversations are tickets from the first message, even when nobody is online. Use the thread for macros, tags, assignment and replies. Admins maintain phone numbers from contacts. See deployment notes for mailbox credentials and signed bridge contracts.

@@ -223,7 +223,7 @@ from tickets t join users u on u.id=t.owner where t.id=$1 and ($2::int is null o
     db: Connection,
     owner: number,
     input: Omit<Create, "channel"> & {
-      channel: Create["channel"] | "whatsapp" | "sms";
+      channel: Create["channel"] | "messenger" | "whatsapp" | "sms";
     },
   ) {
     const ticket = await one<{ id: number }>(
@@ -283,7 +283,7 @@ score=case when $2 in ('resolved','closed') then score end where id=$1`,
   }
   async enqueue(db: Connection, key: number, text: string) {
     await db.query(
-      "insert into outbox(kind,payload) select channel,jsonb_build_object('to',address,'text',$2::text,'subject','Re: [#'||id||'] '||subject,'ticket',id) from tickets join destinations on ticket=id where id=$1 and channel in ('email','sms','whatsapp')",
+      "insert into outbox(kind,payload) select channel,jsonb_build_object('to',address,'text',$2::text,'subject','Re: [#'||id||'] '||subject,'ticket',id) from tickets join destinations on ticket=id where id=$1 and channel in ('email','sms','whatsapp','messenger')",
       [key, text],
     );
   }

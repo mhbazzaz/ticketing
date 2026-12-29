@@ -32,6 +32,9 @@ services:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/desk
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set a random 48 character hex value}
   api:
+    env_file:
+      - path: .env.integrations
+        required: false
     <<: *app
     build: {context: ., target: api}
     restart: unless-stopped

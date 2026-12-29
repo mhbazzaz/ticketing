@@ -22,7 +22,10 @@ export type Event = {
   from: string;
   subject: string;
   body: string;
-  channel: "email" | "sms" | "whatsapp" | "phone";
+  category?: string;
+  team?: number | null;
+  files?: { name: string; data: Buffer }[];
+  channel: "messenger" | "email" | "sms" | "whatsapp" | "phone";
 };
 export type Payload = {
   brand?: { name: string; color: string | null; logo: string | null };

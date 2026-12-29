@@ -3,7 +3,7 @@ import { Database, Connection, one } from "../core";
 import { Event, Job } from "./channels.dto";
 @Injectable()
 export class ChannelsRepository {
-  constructor(private db: Database) {}
+  constructor(readonly db: Database) {}
   async receive(
     e: Event,
     create: (db: Connection, id: number) => Promise<{ id: number }>,
@@ -33,7 +33,7 @@ export class ChannelsRepository {
         await db.query(
           `select id from tickets join destinations on ticket=id
 where owner=$1 and channel=$2 and address=$3 and ((channel='email' and id=$4) or
-(channel in ('sms','whatsapp') and status not in ('resolved','closed'))) order by updated desc limit 1 for update of tickets`,
+(channel in ('sms','whatsapp','messenger') and status not in ('resolved','closed'))) order by updated desc limit 1 for update of tickets`,
           [user.id, e.channel, e.from, ref],
         )
       ).rows[0];
@@ -43,6 +43,16 @@ where owner=$1 and channel=$2 and address=$3 and ((channel='email' and id=$4) or
         await db.query(
           "insert into destinations(ticket,address) values($1,$2)",
           [id, e.from],
+        );
+      for (const file of e.files ?? [])
+        await db.query(
+          "insert into messages(ticket,author,body,filename,attachment) values($1,$2,'پیوست ایمیل',$3,$4)",
+          [id, user.id, file.name, file.data],
+        );
+      if (!existing && e.team)
+        await db.query(
+          "insert into ticket_team values($1,$2) on conflict(ticket) do update set team=$2",
+          [id, e.team],
         );
       if (!existing) await db.query("select run_engine($1,'created')", [id]);
       await db.query(
@@ -76,7 +86,7 @@ available=now()+make_interval(secs=>least(3600,power(3,least(attempts,8))::int))
   async jobs() {
     return (
       await this.db.query(
-        "select id,kind,attempts,available,failed,sent,payload->>'ticket' ticket from outbox order by id desc limit 100",
+        "select id,kind,delivery,attempts,available,failed,sent,payload->>'ticket' ticket from outbox order by id desc limit 100",
       )
     ).rows;
   }

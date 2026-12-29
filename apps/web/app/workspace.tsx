@@ -1,3 +1,4 @@
+import { Dial } from "./channels";
 import { Boards } from "./boards";
 import {
   canEdit,
@@ -460,6 +461,10 @@ export function Workspace({
                   <Avatar name={p.name} />
                   <bdi>{p.name}</bdi>
                   <bdi dir="ltr">{p.email}</bdi>
+                  {p.role === "customer" &&
+                    (admin || me.permissions?.includes("tickets")) && (
+                      <Dial run={run} person={p.id} admin={admin} />
+                    )}
                   <small>
                     {
                       { customer: "مشتری", agent: "کارشناس", admin: "مدیر" }[

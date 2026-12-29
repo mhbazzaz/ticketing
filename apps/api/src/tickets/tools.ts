@@ -293,11 +293,11 @@ export class TicketTools {
   @Get("notices") async notices(@Current() u: User): Promise<NotificationFeed> {
     if (u.role !== "customer") permit(u, "tickets");
     const pref = await this.db.query(
-      "select mail,inbox from preferences where person=$1",
+      "select mail,inbox,sms from preferences where person=$1",
       [u.id],
     );
     return {
-      ...(pref.rows[0] ?? { mail: false, inbox: true }),
+      ...(pref.rows[0] ?? { mail: false, inbox: true, sms: false }),
       items: (
         await this.db.query(
           "select id,ticket,body,seen,created from notices where person=$1 order by id desc limit 100",
@@ -317,11 +317,18 @@ export class TicketTools {
     @Current() u: User,
     @Body() data: unknown,
   ) {
-    const p = parse(z.object({ mail: z.boolean(), inbox: z.boolean() }), data);
+    const p = parse(
+      z.object({
+        mail: z.boolean(),
+        inbox: z.boolean(),
+        sms: z.boolean().default(false),
+      }),
+      data,
+    );
     return one(
       this.db,
-      "insert into preferences values($1,$2,$3) on conflict(person) do update set mail=$2,inbox=$3 returning mail,inbox",
-      [u.id, p.mail, p.inbox],
+      "insert into preferences values($1,$2,$3,$4) on conflict(person) do update set mail=$2,inbox=$3,sms=$4 returning mail,inbox,sms",
+      [u.id, p.mail, p.inbox, p.sms],
     );
   }
   @Get("closing") closing(@Current() u: User) {

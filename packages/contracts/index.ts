@@ -146,6 +146,7 @@ export type Notice = {
   created: string;
 };
 export type NotificationFeed = {
+  sms: boolean;
   items: Notice[];
   mail: boolean;
   inbox: boolean;
@@ -266,3 +267,60 @@ export type Board = {
   editable: boolean;
 };
 export type Segment = { label: string; value: number | null; total: number };
+export type ChannelSettings = {
+  sms: string;
+  pbx: boolean;
+  messenger: boolean;
+  origins: string[];
+  template: string;
+  widget: {
+    label: string;
+    side: string;
+    greeting: string;
+    agent: string;
+    color: string;
+    service: boolean;
+    identified: boolean;
+  };
+};
+export type MailboxConfig = {
+  alias: string;
+  category: string;
+  team: number | null;
+  enabled: boolean;
+  problem: boolean | null;
+  last_check: string | null;
+};
+export type CallLog = {
+  id: number;
+  caller: string;
+  recipient: string;
+  name: string | null;
+  created: string;
+  ticket: number | null;
+  duration: number | null;
+  recording: string | null;
+  agent: number | null;
+  direction: string;
+};
+export type ChatSummary = Pick<
+  Ticket,
+  "id" | "subject" | "agent" | "created" | "answered" | "status" | "score"
+> & {
+  email: string | null;
+  archived: boolean;
+  blocked: boolean;
+  name: string;
+  visitor: boolean;
+};
+export type VisitorSession = { ticket: number; token: string };
+export type ChatHistory = {
+  messages: {
+    body: string;
+    id: number;
+    mine: boolean;
+    created: string;
+    filename: string | null;
+  }[];
+  archived: boolean;
+};

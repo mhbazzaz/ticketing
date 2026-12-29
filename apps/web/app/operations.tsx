@@ -187,6 +187,7 @@ export function Deliveries({ run }: { run: Run }) {
       id: string;
       kind: string;
       sent: string;
+      delivery?: string;
       failed: boolean;
       attempts: number;
       ticket: number;
@@ -199,6 +200,7 @@ export function Deliveries({ run }: { run: Run }) {
           id: string;
           kind: string;
           sent: string;
+          delivery?: string;
           failed: boolean;
           attempts: number;
           ticket: number;
@@ -245,8 +247,16 @@ export function Deliveries({ run }: { run: Run }) {
               "badge " + (j.sent ? "resolved" : j.failed ? "failed" : "waiting")
             }
           >
-            {j.sent ? "ارسال شد" : j.failed ? "ناموفق" : "در صف"} ·{" "}
-            {fa(j.attempts)} تلاش
+            {j.delivery === "delivered"
+              ? "تحویل شد"
+              : j.delivery === "failed"
+                ? "تحویل ناموفق"
+                : j.sent
+                  ? "ارسال شد"
+                  : j.failed
+                    ? "ناموفق"
+                    : "در صف"}{" "}
+            · {fa(j.attempts)} تلاش
           </span>
           {j.failed && j.ticket && (
             <button
