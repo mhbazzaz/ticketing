@@ -203,13 +203,13 @@ export class Boards {
     }[w.dataset];
     if (label !== undefined && !kb) permit(u, "tickets");
     if (label !== undefined && w.dataset === "surveys") permit(u, "surveys");
-    const base = `from ${src} where ($1::date is null or ${date}>=($1::date::timestamp at time zone 'Asia/Tehran')) and ($2::date is null or ${date}<(($2::date+1)::timestamp at time zone 'Asia/Tehran')) and ($3::text is null or ${dims.category}=$3)`;
-    const args = [w.from, w.to, w.category];
+    const base = `from ${src} where ${kb ? "visible_company($4,k.company) and exists(select from portals p where p.id=k.portal and visible_company($4,p.company))" : w.dataset === "calls" ? "(visible_ticket($4,t.id) or (t.id is null and not exists(select from access_rules where person=$4)))" : "visible_ticket($4,t.id)"} and ($1::date is null or ${date}>=($1::date::timestamp at time zone 'Asia/Tehran')) and ($2::date is null or ${date}<(($2::date+1)::timestamp at time zone 'Asia/Tehran')) and ($3::text is null or ${dims.category}=$3)`;
+    const args = [w.from, w.to, w.category, u.id];
     return (
       await this.db.query(
         label === undefined
           ? `select ${group} label,round((${metric})::numeric,2)::float value,count(*)::int total ${base} group by 1 order by 1`
-          : `select ${detail},${date} created ${base} and ${group}=$4 order by ${date} desc limit 200`,
+          : `select ${detail},${date} created ${base} and ${group}=$5 order by ${date} desc limit 200`,
         label === undefined ? args : [...args, label],
       )
     ).rows;

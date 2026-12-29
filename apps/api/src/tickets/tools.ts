@@ -182,8 +182,12 @@ export class TicketTools {
           [u.id],
         )
       ).rows,
-      companies: (await this.db.query("select * from companies order by name"))
-        .rows,
+      companies: (
+        await this.db.query(
+          "select id,name from companies where visible_company($1,id) order by name",
+          [u.id],
+        )
+      ).rows,
     };
   }
   @Post("views") async saveView(@Current() u: User, @Body() data: unknown) {
@@ -252,7 +256,7 @@ export class TicketTools {
     permit(u, "tickets");
     return (
       await this.db.query(
-        "select * from activities where person=$1 and not done order by due limit 100",
+        "select * from activities where person=$1 and visible_ticket($1,ticket) and not done order by due limit 100",
         [u.id],
       )
     ).rows;
@@ -286,7 +290,7 @@ export class TicketTools {
     permit(u, "tickets");
     return one(
       this.db,
-      "update activities set done=true where id=$1 and (person=$2 or $3) returning id",
+      "update activities set done=true where id=$1 and visible_ticket($2,ticket) and (person=$2 or $3) returning id",
       [key, u.id, u.role === "admin"],
     );
   }
@@ -300,7 +304,7 @@ export class TicketTools {
       ...(pref.rows[0] ?? { mail: false, inbox: true, sms: false }),
       items: (
         await this.db.query(
-          "select id,ticket,body,seen,created from notices where person=$1 order by id desc limit 100",
+          "select id,ticket,body,seen,created from notices where person=$1 and visible_ticket($1,ticket) order by id desc limit 100",
           [u.id],
         )
       ).rows,

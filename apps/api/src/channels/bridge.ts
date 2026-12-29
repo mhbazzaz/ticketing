@@ -140,7 +140,7 @@ export class Bridge {
     const d = parse(z.object({ person: id, ticket: id.optional() }), data);
     return one(
       this.db,
-      `insert into outbox(kind,payload) select case when pbx then 'pbx' else 'voice' end,jsonb_build_object('to',phone,'agent',$2::int,'ticket',$3::int) from phonebook,integrations where person=$1 and ($3::int is null or exists(select from tickets where id=$3 and owner=$1)) returning id`,
+      `insert into outbox(kind,payload) select case when pbx then 'pbx' else 'voice' end,jsonb_build_object('to',phone,'agent',$2::int,'ticket',$3::int) from phonebook,integrations where person=$1 and visible_company($2,(select company from users where id=$1)) and ($3::int is null or exists(select from tickets where id=$3 and owner=$1)) returning id`,
       [d.person, u.id, d.ticket],
     );
   }
@@ -148,7 +148,8 @@ export class Bridge {
     permit(u, "tickets");
     return (
       await this.db.query(
-        "select c.*,u.name from calls c left join phonebook p on p.phone=case when direction='inbound' then caller else recipient end left join users u on u.id=p.person order by c.created desc limit 200",
+        "select c.*,u.name from calls c left join phonebook p on p.phone=case when direction='inbound' then caller else recipient end left join users u on u.id=p.person where visible_ticket($1,c.ticket) or (c.ticket is null and not exists(select from access_rules where person=$1)) order by c.created desc limit 200",
+        [u.id],
       )
     ).rows;
   }

@@ -26,10 +26,11 @@ export class AccountsController {
     return u;
   }
   @publicRoute @limit @Post("login") async login(
+    @Req() req: Request,
     @Body() data: unknown,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { id, sid } = await this.service.login(data);
+    const { id, sid } = await this.service.login(data, req.ip || "");
     res.cookie("sid", sid, {
       httpOnly: true,
       sameSite: "strict",

@@ -57,6 +57,7 @@ const actions = z
     hours: id.max(8760).optional(),
     escalate: id.optional(),
     macro: id.optional(),
+    webhook: id.optional(),
     approvers: z
       .array(
         z.string().regex(/^(role:(admin|agent)|(user|team):[1-9][0-9]{0,8})$/),
@@ -103,6 +104,9 @@ export class Engine {
     return {
       rules: (
         await this.db.query("select * from engine_rules order by position,id")
+      ).rows,
+      hooks: (
+        await this.db.query("select id,name from endpoints where enabled")
       ).rows,
       skills: (await this.db.query("select * from skills")).rows,
     };

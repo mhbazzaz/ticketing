@@ -92,3 +92,53 @@ export class Kavenegar implements DeliveryStrategy {
     }
   }
 }
+export class Subscription implements DeliveryStrategy {
+  constructor(
+    private db: Database,
+    private transport = fetch,
+  ) {}
+  async send(j: Job) {
+    const data = j.payload as unknown as { endpoint?: number; issue?: number };
+    const hook =
+      j.kind === "issue"
+        ? { url: process.env.ISSUE_URL, alias: "ISSUE" }
+        : (
+            await this.db.query(
+              "select url,alias from endpoints where id=$1 and enabled",
+              [data.endpoint],
+            )
+          ).rows[0];
+    if (!hook) return;
+    const secret = process.env["HOOK_" + hook.alias];
+    if (
+      !secret ||
+      secret.length < 32 ||
+      !hook.url ||
+      new URL(hook.url).protocol !== "https:" ||
+      !process.env.HOOK_ORIGINS?.split(",").includes(new URL(hook.url).origin)
+    )
+      throw Error();
+    const stamp = Math.floor(Date.now() / 1000).toString(),
+      payload = { id: j.id, ...j.payload };
+    const res = await this.transport(hook.url, {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        "Content-Type": "application/json",
+        "x-time": stamp,
+        "x-signature": sign(secret, stamp, payload),
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw Error();
+    if (j.kind === "issue") {
+      const { url } = (await res.json()) as { url: string };
+      if (new URL(url).protocol !== "https:") throw Error();
+      await this.db.query("update issues set url=$1 where id=$2", [
+        url,
+        data.issue,
+      ]);
+    }
+  }
+}

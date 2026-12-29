@@ -1,4 +1,6 @@
 import { MessageEvent, Injectable, Logger } from "@nestjs/common";
+import { Database } from "../core";
+import { mergeMap } from "rxjs";
 import { Client } from "pg";
 import {
   Subject,
@@ -12,6 +14,7 @@ import {
 } from "rxjs";
 @Injectable()
 export class LiveService {
+  constructor(private db: Database) {}
   private readonly changes = new Subject<{ owner: number; ticket: number }>();
   private readonly presence = new Subject<number>();
   private client?: Client;
@@ -52,7 +55,7 @@ export class LiveService {
     this.presence.complete();
     await this.client?.end();
   }
-  events(owner: number | null): Observable<MessageEvent> {
+  events(owner: number | null, agent: number | null): Observable<MessageEvent> {
     return merge(
       this.changes.pipe(
         filter((event) => owner === null || event.owner === owner),
@@ -63,6 +66,21 @@ export class LiveService {
         map((ticket) => ({ data: "view:" + ticket })),
       ),
       interval(20000).pipe(map(() => ({ data: "ping" }))),
-    ).pipe(takeUntil(timer(300000)));
+    ).pipe(
+      mergeMap(async (e) =>
+        agent &&
+        e.data !== "ping" &&
+        !(
+          await this.db.query("select visible_ticket($1,$2) ok", [
+            agent,
+            Number(String(e.data).replace("view:", "")),
+          ])
+        ).rows[0].ok
+          ? null
+          : e,
+      ),
+      filter((e) => e !== null),
+      takeUntil(timer(300000)),
+    );
   }
 }

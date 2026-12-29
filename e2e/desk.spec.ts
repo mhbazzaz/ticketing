@@ -453,10 +453,27 @@ test.describe("administrator workflows", () => {
     await widget.getByLabel("پیام", { exact: true }).fill("درخواست از ابزارک");
     await widget.getByText("ارسال پیام").click();
     await expect(widget.getByRole("log")).toContainText("درخواست از ابزارک");
-    await page.getByRole("button",{name:"گفتگو",exact:true}).click();
+    await page.getByRole("button", { name: "گفتگو", exact: true }).click();
     await page.getByText("گفتگو و تماس", { exact: true }).click();
     await expect(
       page.locator("summary").filter({ hasText: "مهمان" }).first(),
     ).toBeVisible();
+  });
+  test("administrator can create and revoke a read key", async () => {
+    await page.getByRole("button", { name: "امنیت و دسترسی" }).click();
+    await page.getByText("کلیدهای وب‌سرویس و وب‌هوک").click();
+    const form = page.locator("form").filter({ hasText: "صدور کلید" });
+    await form.locator("[name=name]").fill("Local client");
+    await form.locator("[value=tickets]").check();
+    await form.getByText("صدور کلید").click();
+    await expect(page.getByLabel("فقط یک بار نمایش داده می‌شود")).toHaveValue(
+      /^[a-f0-9]{64}$/,
+    );
+    await page.getByRole("button", { name: "لغو کلید" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "لغو کلید" })
+      .click();
+    await expect(page.getByText(/لغوشده/)).toBeVisible();
   });
 });

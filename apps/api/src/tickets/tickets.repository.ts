@@ -1,3 +1,4 @@
+import { filePolicy } from "../accounts/policy";
 import { Injectable } from "@nestjs/common";
 import { Database, Connection, one, User } from "../core";
 import type { Ticket } from "@desk/contracts";
@@ -14,6 +15,8 @@ export class TicketsRepository {
       return "$" + values.length;
     };
     const clauses = ["true"];
+    if (u.role === "agent")
+      clauses.push("visible_ticket(" + bind(u.id) + ",t.id)");
     if (u.role === "customer") clauses.push("t.owner=" + bind(u.id));
     if (input.tag && u.role !== "customer")
       clauses.push(
@@ -129,16 +132,15 @@ export class TicketsRepository {
   active(u: User) {
     return one<{ count: number }>(
       this.db,
-      "select count(*)::int as count from tickets where status not in ('resolved','closed') and ($1::int is null or owner=$1)",
-      [u.role === "customer" ? u.id : null],
+      "select count(*)::int as count from tickets where status not in ('resolved','closed') and visible_ticket($1,id)",
+      [u.id],
     );
   }
   async list(u: User) {
     return (
       await this.db.query(
-        select +
-          " where ($1::int is null or owner=$1) order by updated desc,id desc",
-        [u.role === "customer" ? u.id : null],
+        select + " where visible_ticket($1,t.id) order by updated desc,id desc",
+        [u.id],
       )
     ).rows;
   }
@@ -146,12 +148,14 @@ export class TicketsRepository {
     return one<Ticket>(
       db,
       select +
-        " where t.id=$1 and ($2::int is null or owner=$2)" +
+        " where t.id=$1 and visible_ticket($2,t.id)" +
         (lock ? " for update of t" : ""),
-      [key, u.role === "customer" ? u.id : null],
+      [key, u.id],
     );
   }
   async append(db: Connection, key: number, author: number, m: Message) {
+    if (m.file)
+      await filePolicy(db, m.file.name, Buffer.from(m.file.data, "base64"));
     await db.query(
       "insert into messages(ticket,author,body,internal,filename,attachment) values($1,$2,$3,$4,$5,$6)",
       [
@@ -182,12 +186,13 @@ coalesce((select jsonb_agg(to_jsonb(m) order by m.id) from (
     and ($3::int is null or msg.id<$3)
   order by msg.id desc limit $4
 ) m),'[]'::jsonb) messages
-from tickets t join users u on u.id=t.owner where t.id=$1 and ($2::int is null or t.owner=$2)`,
+from tickets t join users u on u.id=t.owner where t.id=$1 and visible_ticket($5,t.id)`,
       [
         key,
         u.role === "customer" ? u.id : null,
         page.before,
         take ? take + 1 : null,
+        u.id,
       ],
     );
     if (!take) return result;
@@ -198,8 +203,8 @@ from tickets t join users u on u.id=t.owner where t.id=$1 and ($2::int is null o
   async download(u: User, key: number, mid: number) {
     const file = await one<{ attachment: Buffer; filename: string }>(
       this.db,
-      "select attachment,filename from messages m join tickets t on t.id=m.ticket where ticket=$1 and m.id=$2 and attachment is not null and ($3::int is null or (t.owner=$3 and not internal))",
-      [key, mid, u.role === "customer" ? u.id : null],
+      "select attachment,filename from messages m join tickets t on t.id=m.ticket where ticket=$1 and m.id=$2 and visible_ticket($4,t.id) and attachment is not null and ($3::int is null or (t.owner=$3 and not internal))",
+      [key, mid, u.role === "customer" ? u.id : null, u.id],
     );
 
     return file;

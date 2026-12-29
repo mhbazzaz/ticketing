@@ -118,3 +118,6 @@ Use نظرسنجی‌ها to preview and order optional or required questions, a
 
 ### Channels
 گفتگو و تماس lists chats, calls, and administrator connection settings. Configure exact origins and copy the provided script tag into the host page. Conversations are tickets from the first message, even when nobody is online. Use the thread for macros, tags, assignment and replies. Admins maintain phone numbers from contacts. See deployment notes for mailbox credentials and signed bridge contracts.
+
+### Organization and access
+In امنیت و دسترسی, configure roles, organization units, agent company/team restrictions, assignment availability, security policy, service keys and webhook subscriptions. Customer access stays owner-only. Read the deployment guide before enabling an IP allowlist or directory login. The read API is described at /api/openapi.json. Operator keys are organization-wide within the selected resource scopes.

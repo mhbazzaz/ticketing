@@ -60,3 +60,6 @@ Multi-select, yes/no and NPS join existing answer formats. Scored choice weights
 
 ### Channels update
 IMAP over TLS (no POP), signed messenger/PBX gateways, SMS provider choice and web chat are implemented. The browser console lists up to 200 recent chats/calls. Visitor history shows the latest 100 public messages. Visitors can upload files, with agent attachments shown by filename only. No typing indicator. Teams use existing service and chat rules. Call duration and recording updates require bridge events. No live vendor certification or delivery testing. The included fakes exercise protocol parsing and signatures.
+
+### Identity, access and integrations
+Local password controls, session caps, per-account lockouts, event history, company/team scopes, directory sync, REST reads, signed outbox subscriptions and work item links are implemented. The API is read-only. LDAP requires LDAPS and a manual sync. Optional OIDC/Entra is not configured. No claim of AFTA certification. External delivery tests use local fakes.

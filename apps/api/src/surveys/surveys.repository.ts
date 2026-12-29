@@ -33,18 +33,18 @@ export class SurveysRepository {
       [id],
     );
   }
-  async results(id: number) {
+  async results(id: number, uid: number) {
     return (
       await this.db.query(
-        "select ticket,answers,a.created,a.source,a.score,t.category,u.name as agent from answers a join tickets t on t.id=a.ticket left join users u on u.id=t.agent where survey=$1 order by a.created desc",
-        [id],
+        "select ticket,answers,a.created,a.source,a.score,t.category,u.name as agent from answers a join tickets t on t.id=a.ticket left join users u on u.id=t.agent where survey=$1 and visible_ticket($2,t.id) order by a.created desc",
+        [id, uid],
       )
     ).rows;
   }
   async completed(ticket: number, uid: number | null) {
     return (
       await this.db.query(
-        "select survey from answers a join tickets t on a.ticket=t.id where ($1::int is null or owner=$1) and ticket=$2",
+        "select survey from answers a join tickets t on a.ticket=t.id where visible_ticket($1,t.id) and ticket=$2",
         [uid, ticket],
       )
     ).rows.map((r) => r.survey);
@@ -60,7 +60,7 @@ export class SurveysRepository {
     return one<{ ticket: number }>(
       this.db,
       `insert into answers(survey,ticket,answers,source,actor,score)
-select $1,t.id,$4,$5,$3,$6 from tickets t join surveys s on s.id=$1 where t.id=$2 and ($5='phone' or owner=$3) and status in ('closed','resolved') and active for share of s,t on conflict do nothing returning ticket`,
+select $1,t.id,$4,$5,$3,$6 from tickets t join surveys s on s.id=$1 where t.id=$2 and visible_ticket($3,t.id) and ($5='phone' or owner=$3) and status in ('closed','resolved') and active for share of s,t on conflict do nothing returning ticket`,
       [id, ticket, uid, JSON.stringify(answers), source, score],
     );
   }

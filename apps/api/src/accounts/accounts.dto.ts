@@ -27,7 +27,14 @@ export const access = z.object({
         "kb_edit",
         "kb_publish",
         "chat",
+        "automation",
+        "settings",
+        "audit",
+        "api_keys",
+        "companies",
+        "contracts",
+        "modules",
       ]),
     )
-    .max(10),
+    .max(17),
 });

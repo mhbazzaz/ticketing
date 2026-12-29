@@ -14,8 +14,8 @@ import { WorkspaceService } from "./workspace.service";
 @Controller()
 export class WorkspaceController {
   constructor(private service: WorkspaceService) {}
-  @Get("services") services() {
-    return this.service.services();
+  @Get("services") services(@Current() u: User) {
+    return this.service.services(u);
   }
   @Post("services") save(@Current() u: User, @Body() data: unknown) {
     return this.service.service(u, data);

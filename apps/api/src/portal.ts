@@ -1,3 +1,4 @@
+import { filePolicy } from "./accounts/policy";
 import {
   Body,
   Controller,
@@ -193,10 +194,14 @@ export class Portal {
       [n.title, n.body, n.starts, n.ends, n.company, n.portal],
     );
   }
-  @Post("portal/files") upload(@Current() u: User, @Body() data: unknown) {
+  @Post("portal/files") async upload(
+    @Current() u: User,
+    @Body() data: unknown,
+  ) {
     staff(u, true);
     const f = parse(resource, data),
       bytes = Buffer.from(f.data, "base64");
+    await filePolicy(this.db, f.filename, bytes);
     if (!bytes.length || bytes.length > 2097152)
       throw new BadRequestException();
     return one(

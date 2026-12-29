@@ -1,3 +1,4 @@
+import { Subscription } from "./providers";
 import { HttpBridge, Kavenegar } from "./providers";
 import { Injectable, Logger } from "@nestjs/common";
 import { ChannelsRepository } from "./channels.repository";
@@ -61,7 +62,9 @@ export class OutboxService {
                 "{{message}}",
                 () => job.payload.text,
               );
-            await this.strategies[job.kind].send(job);
+            if (["issue", "webhook"].includes(job.kind))
+              await new Subscription(this.repo.db).send(job);
+            else await this.strategies[job.kind].send(job);
           }
           sent = true;
         } catch {

@@ -164,7 +164,8 @@ export class Widget {
     permit(u, "chat");
     return (
       await this.db.query(
-        `select t.id,t.created,t.answered,t.status,t.score,t.subject,t.agent,u.name,v.email,v.blocked,v.archived,v.ticket is not null as visitor from tickets t left join visitors v on v.ticket=t.id join users u on u.id=t.owner where channel='chat' order by t.updated desc limit 200`,
+        `select t.id,t.created,t.answered,t.status,t.score,t.subject,t.agent,u.name,v.email,v.blocked,v.archived,v.ticket is not null as visitor from tickets t left join visitors v on v.ticket=t.id join users u on u.id=t.owner where visible_ticket($1,t.id) and channel='chat' order by t.updated desc limit 200`,
+        [u.id],
       )
     ).rows;
   }

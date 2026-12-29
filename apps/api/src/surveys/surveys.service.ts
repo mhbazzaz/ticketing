@@ -21,13 +21,13 @@ export class SurveysService {
   }
   results(u: User, id: number) {
     permit(u, "surveys");
-    return this.repo.results(id);
+    return this.repo.results(id, u.id);
   }
   completed(u: User, ticket: number) {
     if (u.role !== "customer") {
       permit(u, "tickets");
       permit(u, "surveys");
-      return this.repo.completed(ticket, null);
+      return this.repo.completed(ticket, u.id);
     }
     return this.repo.completed(ticket, u.id);
   }

@@ -9,9 +9,13 @@ import { Database, one } from "../core";
 @Injectable()
 export class WorkspaceRepository {
   constructor(private db: Database) {}
-  async services() {
-    return (await this.db.query("select * from services order by category"))
-      .rows;
+  async services(uid: number | null) {
+    return (
+      await this.db.query(
+        "select * from services where not exists(select from companies c join users u on u.company=c.id where u.id=$1 and cardinality(c.services)>0 and not category=any(c.services)) order by category",
+        [uid],
+      )
+    ).rows;
   }
   async service(s: z.infer<typeof dto.service>) {
     return this.db.transaction(async (db) => {

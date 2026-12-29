@@ -1,3 +1,4 @@
+import { Issues } from "./control";
 import { Dial } from "./channels";
 import { Decision } from "./engine";
 import { Suggestions, SearchKnowledge } from "./knowledge";
@@ -469,6 +470,7 @@ export function Thread({
         {t.escalated && (
           <small className="late">به مسئول پیگیری ارجاع شد</small>
         )}
+        {agent && <Issues ticket={id} run={run} />}
         {agent && <Dial run={run} person={t.owner} ticket={id} />}
         {agent && t.channel === "phone" && (
           <div className="line">

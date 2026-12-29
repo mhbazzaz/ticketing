@@ -46,6 +46,7 @@ const numbered = [
   "notify",
   "notifyTeam",
   "macro",
+  "webhook",
   "escalate",
 ];
 function group(d: Record<string, string>, prefix: string) {
@@ -287,6 +288,7 @@ export function Rules({
             {field("do_notifyTeam", "اعلان به تیم", teams)}
             {field("do_watcher", "دنبال‌کننده", persons)}
             {field("do_escalate", "مسئول پیگیری", persons)}
+            {field("do_webhook", "وب‌هوک", opts(data?.hooks ?? []))}
             {field("do_field", "تغییر فیلد", ff)}
             <label>
               مقدار جدید

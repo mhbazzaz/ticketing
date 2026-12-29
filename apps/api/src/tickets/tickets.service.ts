@@ -78,7 +78,11 @@ export class Tickets {
     if (u.role === "customer" && !["portal", "chat"].includes(input.channel))
       throw new BadRequestException();
 
-    return this.repo.transaction((db) => this.insert(db, u.id, owner, input));
+    return this.repo.transaction(async (db) => {
+      const ticket = await this.insert(db, u.id, owner, input);
+      if (u.role === "agent") await this.repo.get(db, u, ticket.id);
+      return ticket;
+    });
   }
   async insert(
     db: Connection,

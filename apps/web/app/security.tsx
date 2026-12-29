@@ -1,3 +1,4 @@
+import { AuditLog, Controls } from "./control";
 import { useState } from "react";
 import { useSWRConfig } from "swr";
 import { Run, api, values } from "./common";
@@ -13,6 +14,8 @@ const rights = {
   kb_edit: "نگارش دانشنامه",
   kb_publish: "تأیید انتشار دانشنامه",
   chat: "نظارت گفتگو",
+  audit: "گزارش امنیتی",
+  modules: "ماژول‌ها",
 };
 export function Security({
   me,
@@ -85,6 +88,34 @@ export function Security({
               : "دریافت کلید راه‌اندازی"}
         </button>
       </form>
+      {me.role !== "customer" && (
+        <AuditLog
+          admin={me.role === "admin" || !!me.permissions?.includes("audit")}
+        />
+      )}
+      {me.role === "admin" && <Controls run={run} rights={rights} />}
+      {(me.role === "admin" || me.permissions?.includes("tickets")) && (
+        <div className="row">
+          <button
+            onClick={() =>
+              run(async () => {
+                await api("availability", { online: true });
+              })
+            }
+          >
+            آماده ارجاع
+          </button>
+          <button
+            onClick={() =>
+              run(async () => {
+                await api("availability", { online: false });
+              })
+            }
+          >
+            خارج از دسترس
+          </button>
+        </div>
+      )}
       {me.role === "admin" && (
         <>
           <h2>دسترسی کارشناسان</h2>

@@ -16,6 +16,7 @@ const server = spawn(process.execPath, ["dist/main.js"], {
     PORT: "4099",
     INBOUND_EMAIL_TOKEN: prefix,
     PBX_SECRET: prefix,
+    HOOK_ORIGINS: "https://delivery.example.org",
     MESSENGER_SECRET: prefix,
     OUTBOX_ENABLED: "false",
     TWILIO_AUTH_TOKEN: prefix,
@@ -1262,4 +1263,138 @@ test("MIME parsing and outbound bridges use local fakes", async () => {
     }),
   );
   assert.equal((await k.request("status", {}))[0].status, 10);
+});
+import { Subscription } from "../dist/channels/providers.js";
+import { Directory } from "../dist/accounts/directory.js";
+test("scoped API keys are hashed, audited and immediately revocable", async () => {
+  const { token } = await request("admin", "control/key", {
+    name: "Reports client",
+    scopes: ["tickets"],
+  });
+  const read = (path) =>
+    fetch(base + "v1/" + path, {
+      headers: { authorization: "Bearer " + token },
+    });
+  assert.equal((await read("tickets")).status, 200);
+  assert.equal((await read("messages")).status, 403);
+  const key = (await db.query("select * from api_keys limit 1")).rows[0];
+  assert.notEqual(token, key.digest);
+  assert.ok(key.last_used);
+  await request("admin", "control/revoke", { id: key.id });
+  assert.equal((await read("tickets")).status, 401);
+  await request("tester", "audit", undefined, 403);
+  const events = (await request("admin", "audit")).map((e) => e.event);
+  for (const name of [
+    "login.success",
+    "settings.key",
+    "settings.revoke",
+    "integration.auth_failure",
+    "permission.change",
+  ])
+    assert.ok(events.includes(name), name);
+});
+test("company boundary overrides assignments, watcher status and reports", async () => {
+  const agent = await request("agent", "me");
+  const { id } = await request("tester", "tickets", input);
+  const company = (
+    await db.query(
+      "select company from users join tickets on owner=users.id where tickets.id=$1",
+      [id],
+    )
+  ).rows[0].company;
+  const { id: other } = await request("admin", "organization/companies", {
+    name: randomUUID(),
+  });
+  const profile = (
+    await request("admin", "control/role", {
+      name: "Scoped",
+      permissions: ["tickets", "reports", "surveys"],
+    })
+  ).id;
+  const change = (companies) =>
+    request("admin", "control/scope", {
+      person: agent.id,
+      teams: [],
+      companies,
+      personal: true,
+      managed: false,
+      profile,
+      unit: null,
+      active: true,
+    });
+  await db.query("update tickets set agent=$1 where id=$2", [agent.id, id]);
+  await db.query("insert into watchers values($1,$2) on conflict do nothing", [
+    id,
+    agent.id,
+  ]);
+  await change([other]);
+  await request("agent", "tickets/" + id, undefined, 404);
+  await request("agent", "collaboration/" + id, undefined, 404);
+  assert.equal((await request("agent", "tickets/queue")).items.length, 0);
+  assert.equal((await request("agent", "reports/dashboard")).total, 0);
+  await change([company]);
+  assert.equal((await request("agent", "tickets/" + id)).ticket.id, id);
+  await request("agent", "tickets/queue?attachment=yes");
+  await db.query("delete from access_rules where person=$1", [agent.id]);
+});
+test("signed subscription fails closed then retries with stable ID", async () => {
+  const host = "https://delivery.example.org";
+  process.env.HOOK_ORIGINS = host;
+  process.env.HOOK_LOCAL = prefix;
+  const { id } = await request("admin", "control/hook", {
+    name: "Local",
+    alias: "LOCAL",
+    url: host + "/receiver",
+    enabled: true,
+    events: ["created"],
+  });
+  const { id: ticket } = await request("tester", "tickets", input);
+  const job = (
+    await db.query(
+      "select * from outbox where kind='webhook' and payload->>'ticket'=$1",
+      [String(ticket)],
+    )
+  ).rows[0];
+  assert.equal(job.payload.endpoint, id);
+  let attempts = 0;
+  const delivery = new Subscription(db, async (url, r) => {
+    const data = JSON.parse(r.body);
+    assert.equal(data.id, job.id);
+    assert.equal(
+      sign(prefix, r.headers["x-time"], data),
+      r.headers["x-signature"],
+    );
+    assert.equal(data.body, undefined);
+    return new Response(null, { status: ++attempts === 1 ? 503 : 204 });
+  });
+  await assert.rejects(delivery.send(job));
+  await delivery.send(job);
+  assert.equal(attempts, 2);
+});
+test("directory sync maps contacts without granting staff rights", async () => {
+  const mail = email("ldap"),
+    dn = "cn=agent,dc=example";
+  Object.assign(process.env, {
+    LDAP_BASE: "dc=example",
+    LDAP_BIND_DN: "service",
+    LDAP_BIND_PASSWORD: prefix,
+  });
+  const directory = new Directory(() => ({
+    async bind(name, p) {
+      if (![dn, "service"].includes(name) || p !== prefix) throw Error();
+    },
+    async unbind() {},
+    async search() {
+      return { searchEntries: [{ dn, mail, displayName: "Directory agent" }] };
+    },
+  }));
+  const repo = { transaction: (fn) => fn(db) };
+  assert.equal((await directory.sync(repo)).synced, 1);
+  assert.ok(await directory.verify(dn, prefix));
+  assert.equal(await directory.verify(dn, "bad"), false);
+  assert.deepEqual(
+    (await db.query("select permissions from users where email=$1", [mail]))
+      .rows[0].permissions,
+    [],
+  );
 });

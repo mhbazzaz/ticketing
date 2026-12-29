@@ -100,7 +100,7 @@ export type IntakeField = Named & {
   options: string[];
 };
 export type Organization = {
-  companies: Named[];
+  companies: (Named & { domains?: string[]; services?: string[] })[];
   teams: Team[];
   shifts: Shift[];
   routes: ServiceRoute[];
@@ -125,7 +125,7 @@ export type SavedView = Named & {
 export type ViewLibrary = {
   views: SavedView[];
   teams: Named[];
-  companies: Named[];
+  companies: (Named & { domains?: string[]; services?: string[] })[];
 };
 export type Activity = {
   id: number;
@@ -162,7 +162,7 @@ export type Catalog = {
   portals: (Named & { color: string })[];
   collections: Named[];
   teams: Named[];
-  companies: Named[];
+  companies: (Named & { domains?: string[]; services?: string[] })[];
 };
 export type ArticleStats = {
   id: number;
@@ -216,6 +216,7 @@ export type EngineRule = Named & {
   actions: Record<string, unknown>;
 };
 export type EngineConfig = {
+  hooks: Named[];
   rules: EngineRule[];
   skills: { person: number; category: string }[];
 };
@@ -324,3 +325,54 @@ export type ChatHistory = {
   }[];
   archived: boolean;
 };
+export type SecurityPolicy = {
+  minimum: number;
+  complex: boolean;
+  expiry: number;
+  sessions: number;
+  attempts: number;
+  ips: string[];
+  extensions: string[];
+  mime: string[];
+  retention: number;
+  directory: boolean;
+};
+export type AuditRow = {
+  event: string;
+  actor: number;
+  name: string;
+  ip: string;
+  created: string;
+};
+export type AccessRule = {
+  person: number;
+  name: string;
+  role: string;
+  active: boolean;
+  unit: number | null;
+  profile: number | null;
+  personal: boolean;
+  managed: boolean;
+  teams: number[];
+  companies: number[];
+};
+export type ControlPanel = {
+  policy: SecurityPolicy;
+  roles: (Named & { permissions: string[] })[];
+  units: (Named & { manager: number; parent: number | null })[];
+  hooks: (Named & {
+    url: string;
+    events: string[];
+    enabled: boolean;
+    alias: string;
+  })[];
+  keys: (Named & {
+    last_used: string | null;
+    revoked: boolean;
+    scopes: string[];
+  })[];
+  rules: AccessRule[];
+  tags: { person: number; tag: number }[];
+};
+export type Issue = { id: number; title: string; url: string | null };
+export type ApiKeyResult = { token: string };

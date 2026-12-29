@@ -5,8 +5,8 @@ import { WorkspaceRepository } from "./workspace.repository";
 @Injectable()
 export class WorkspaceService {
   constructor(private repo: WorkspaceRepository) {}
-  services() {
-    return this.repo.services();
+  services(u: User) {
+    return this.repo.services(u.role === "customer" ? u.id : null);
   }
   service(u: User, data: unknown) {
     staff(u, true);

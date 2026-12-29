@@ -80,7 +80,7 @@ const projection = `a.id,a.category,a.title,a.body,a.tags,a.slug,a.meta_title,a.
 const published = `a.state='published' and (
  ($2='customer' and (p.company is null or p.company=(select company from users where id=$1)) and
  (a.visibility in ('public','customers') or (a.visibility='company' and a.company=(select company from users where id=$1))))
- or ($2<>'customer' and (a.visibility<>'team' or $2='admin' or exists(select from members where person=$1 and team=a.team))))`;
+ or ($2<>'customer' and visible_company($1,p.company) and visible_company($1,a.company) and (a.visibility<>'team' or $2='admin' or exists(select from members where person=$1 and team=a.team))))`;
 const source = " from articles a join portals p on p.id=a.portal ";
 const visible =
   "a.state='published' and a.visibility='public' and p.company is null";
@@ -114,6 +114,7 @@ export class Knowledge {
           source +
           "where " +
           access +
+          " and visible_company($1,p.company) and visible_company($1,a.company)" +
           (category ? " and a.category=$" + args.length : "") +
           " order by a.id desc" +
           (category ? " limit 2" : ""),
@@ -121,12 +122,31 @@ export class Knowledge {
       )
     ).rows;
   }
-  @Get("knowledge/reply/:id") async replyArticles(@Current() u:User,@Param("id",ParseIntPipe) key:number){
-    permit(u,"tickets")
-    const {owner}=await one<{owner:number}>(this.db,"select owner from tickets where id=$1",[key])
-    return (await this.db.query("select "+projection+source+"where "+published+" order by a.id desc",[owner,"customer"])).rows
+  @Get("knowledge/reply/:id") async replyArticles(
+    @Current() u: User,
+    @Param("id", ParseIntPipe) key: number,
+  ) {
+    permit(u, "tickets");
+    const { owner } = await one<{ owner: number }>(
+      this.db,
+      "select owner from tickets where id=$1",
+      [key],
+    );
+    return (
+      await this.db.query(
+        "select " +
+          projection +
+          source +
+          "where " +
+          published +
+          " order by a.id desc",
+        [owner, "customer"],
+      )
+    ).rows;
   }
-  @Post("knowledge/suggest") byText(@Current() u:User,@Body() data:unknown){return this.suggest(u,data)}
+  @Post("knowledge/suggest") byText(@Current() u: User, @Body() data: unknown) {
+    return this.suggest(u, data);
+  }
   @Get("knowledge/suggest") async suggest(
     @Current() u: User,
     @Query() raw: unknown,
@@ -158,7 +178,7 @@ export class Knowledge {
     const all = u.role !== "customer";
     const portals = (
       await this.db.query(
-        "select id,name,color from portals where company is null or company=(select company from users where id=$1) or $2 order by name",
+        "select id,name,color from portals where company is null or company=(select company from users where id=$1) or ($2 and visible_company($1,company)) order by name",
         [u.id, all],
       )
     ).rows;
@@ -175,7 +195,14 @@ export class Knowledge {
       sections,
       collections: await rows("select * from collections order by name"),
       teams: await rows("select id,name from teams order by name"),
-      companies: await rows("select id,name from companies order by name"),
+      companies: edit(u)
+        ? (
+            await this.db.query(
+              "select id,name from companies where visible_company($1,id) order by name",
+              [u.id],
+            )
+          ).rows
+        : [],
     };
   }
   @Post("knowledge/catalog") saveCatalog(
@@ -223,6 +250,11 @@ export class Knowledge {
       throw new ForbiddenException();
     try {
       return await this.db.transaction(async (db) => {
+        await one(
+          db,
+          "select id from portals where id=$1 and visible_company($2,company) and visible_company($2,$3)",
+          [a.portal, u.id, a.company],
+        );
         if (a.section)
           await one(db, "select id from sections where id=$1 and portal=$2", [
             a.section,
@@ -268,7 +300,7 @@ export class Knowledge {
                         : slots[i]),
                   )
                   .join(",") +
-                ",review=null where id=$17 and ($18 or (author=$16 and state='draft')) returning id"
+                ",review=null where id=$17 and visible_company($16,company) and exists(select from portals p where p.id=articles.portal and visible_company($16,p.company)) and ($18 or (author=$16 and state='draft')) returning id"
             : "insert into articles(" +
                 cols.join(",") +
                 ") values(" +
@@ -310,8 +342,8 @@ export class Knowledge {
     const d = parse(z.object({ approve: z.boolean(), comment: title }), data);
     return one(
       this.db,
-      "update articles set state=$2,review=$3 where id=$1 and state='review' returning id",
-      [key, d.approve ? "published" : "draft", d.comment],
+      "update articles set state=$2,review=$3 where id=$1 and visible_company($4,company) and exists(select from portals p where p.id=articles.portal and visible_company($4,p.company)) and state='review' returning id",
+      [key, d.approve ? "published" : "draft", d.comment, u.id],
     );
   }
   @Delete("articles/:id") remove(
@@ -329,7 +361,7 @@ export class Knowledge {
       this.db,
       "select i.content,i.mime" +
         source +
-        "join article_images i on i.article=a.id where a.id=$3 and (" +
+        "join article_images i on i.article=a.id where a.id=$3 and visible_company($1,p.company) and visible_company($1,a.company) and (" +
         published +
         " or $4 or a.author=$1)",
       [u.id, u.role, key, !!publish(u)],
@@ -421,11 +453,13 @@ export class Knowledge {
   @Get("knowledge/metrics") async metrics(@Current() u: User) {
     permit(u, "reports");
     return (
-      await this.db
-        .query(`select a.id,a.title,(select count(*)::int from article_feedback where article=a.id and not helpful) negative,
+      await this.db.query(
+        `select a.id,a.title,(select count(*)::int from article_feedback where article=a.id and not helpful) negative,
  (select count(*)::int from article_feedback where article=a.id and helpful) positive,
  (select count(*)::int from article_events where article=a.id and solved) solved,
- (select count(*)::int from article_events where article=a.id and not solved) seen from articles a where state='published' order by negative desc`)
+ (select count(*)::int from article_events where article=a.id and not solved) seen from articles a join portals p on p.id=a.portal where state='published' and visible_company($1,a.company) and visible_company($1,p.company) order by negative desc`,
+        [u.id],
+      )
     ).rows;
   }
 }

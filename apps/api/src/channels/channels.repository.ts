@@ -1,3 +1,4 @@
+import { filePolicy } from "../accounts/policy";
 import { Injectable } from "@nestjs/common";
 import { Database, Connection, one } from "../core";
 import { Event, Job } from "./channels.dto";
@@ -44,6 +45,7 @@ where owner=$1 and channel=$2 and address=$3 and ((channel='email' and id=$4) or
           "insert into destinations(ticket,address) values($1,$2)",
           [id, e.from],
         );
+      for (const f of e.files ?? []) await filePolicy(db, f.name, f.data);
       for (const file of e.files ?? [])
         await db.query(
           "insert into messages(ticket,author,body,filename,attachment) values($1,$2,'پیوست ایمیل',$3,$4)",
