@@ -29,6 +29,8 @@ async function migrate() {
  grant select,insert on users,sessions,tickets,messages,articles,rules,services,holidays,flows,surveys,answers,intake,destinations,outbox to desk_runtime;
  grant update on users,sessions,tickets,articles,rules,services,flows,surveys,intake,outbox to desk_runtime;
  grant delete on sessions,articles,rules,services,holidays,flows to desk_runtime;
+ grant select,insert,update on companies,teams,shifts,members,service_routes,tags,ticket_tags,fields,field_values to desk_runtime;
+ grant delete on members,tags,ticket_tags to desk_runtime;
  grant usage on all sequences in schema public to desk_runtime`);
     });
   } finally {

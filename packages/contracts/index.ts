@@ -7,6 +7,8 @@ export type User = {
   mfa_enabled?: boolean;
 };
 export type Ticket = {
+  tags?: number[];
+  answers?: FieldAnswer[];
   version: number;
   id: number;
   subject: string;
@@ -55,3 +57,36 @@ export type Rule = {
 export type Service = { category: string; description: string; field: string };
 
 export type TicketPage = { items: Ticket[]; next: string | null };
+
+export type Named = { id: number; name: string };
+export type Tag = Named & { color: string };
+export type Shift = Named & {
+  zone: string;
+  week: Record<string, [string, string]>;
+};
+export type Team = Named & {
+  lead: number | null;
+  members: number[];
+  shift: number | null;
+};
+export type ServiceRoute = {
+  category: string;
+  team: number | null;
+  shift: number | null;
+};
+export type IntakeField = Named & {
+  category: string;
+  kind: "text" | "number" | "select" | "textarea";
+  required: boolean;
+  staff_only: boolean;
+  hint: string;
+  options: string[];
+};
+export type Organization = {
+  companies: Named[];
+  teams: Team[];
+  shifts: Shift[];
+  routes: ServiceRoute[];
+  customers: (Named & { company: number })[];
+};
+export type FieldAnswer = { name: string; answer: string };

@@ -1,5 +1,8 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
+import { Structure } from "./organization";
+import type { Tag } from "@desk/contracts";
+import { Building2 } from "lucide-react";
 import { Security } from "./security";
 import { Surveys } from "./surveys";
 import { Automation, Deliveries } from "./operations";
@@ -55,6 +58,7 @@ const pages = [
   "نظرسنجی‌ها",
   "صف ارسال",
   "امنیت و دسترسی",
+  "ساختار و فرم‌ها",
 ];
 const icons = [
   Inbox,
@@ -67,6 +71,7 @@ const icons = [
   ClipboardList,
   Send,
   ShieldCheck,
+  Building2,
 ];
 export default function Home() {
   const {
@@ -130,6 +135,11 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
   }
   const agent = me.role !== "customer";
   const canRead = me.role !== "agent" || !!me.permissions?.includes("tickets");
+  const [tag, setTag] = useState("");
+  const { data: tags = [] } = useSWR<Tag[]>(
+    agent && canRead ? "tags" : null,
+    (k: string) => api<Tag[]>(k),
+  );
   const [page, go] = useState(canRead ? 0 : 1),
     [query, search] = useState(""),
     [filter, choose] = useState(0),
@@ -191,6 +201,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
       : ["all", "active", "finished"])[filter],
     q: term,
   });
+  if (tag) params.set("tag", tag);
   if (priority) params.set("priority", priority);
   if (state) params.set("status", state);
   if (history.length) params.set("cursor", history.at(-1)!);
@@ -252,6 +263,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
   const props = { me, people, refresh, run, categories, services };
   function navigate(index: number) {
     go(index);
+    setTag("");
     setHistory([]);
     setTerm("");
     toggle(false);
@@ -367,7 +379,9 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
               className="rail-toggle"
               aria-controls="navigation"
               aria-expanded={!railClosed}
-              aria-label={railClosed ? "باز کردن منو" : "بستن منو"}
+              aria-label={
+                railClosed ? "گسترش نوار کناری" : "جمع کردن نوار کناری"
+              }
               onClick={toggleRail}
             >
               {railClosed ? <PanelRightOpen /> : <PanelRightClose />}
@@ -416,7 +430,9 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                     />
                   </label>
                   <button
-                    className={filters || priority || state ? "current" : ""}
+                    className={
+                      filters || priority || state || tag ? "current" : ""
+                    }
                     aria-label="فیلترها"
                     aria-expanded={filters}
                     onClick={() => expand(!filters)}
@@ -448,6 +464,23 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                       <option value="">همه وضعیت‌ها</option>
                       <Options map={status} />
                     </select>
+                    {(tags.length > 0 || tag) && (
+                      <select
+                        aria-label="فیلتر برچسب"
+                        value={tag}
+                        onChange={(e) => {
+                          setHistory([]);
+                          setTag(e.target.value);
+                        }}
+                      >
+                        <option value="">همه برچسب‌ها</option>
+                        {tags.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 )}
                 <div className="line tabs">
@@ -560,6 +593,8 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
               </div>
             )}
           </div>
+        ) : page === 10 && me.role === "admin" ? (
+          <Structure {...props} />
         ) : page === 9 ? (
           <Security {...props} />
         ) : page === 8 ? (

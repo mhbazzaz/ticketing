@@ -15,6 +15,12 @@ export class TicketsRepository {
     };
     const clauses = ["true"];
     if (u.role === "customer") clauses.push("t.owner=" + bind(u.id));
+    if (input.tag && u.role !== "customer")
+      clauses.push(
+        "exists(select from ticket_tags where ticket=t.id and tag=" +
+          bind(input.tag) +
+          ")",
+      );
     if (input.status) clauses.push("t.status=" + bind(input.status));
     if (input.priority) clauses.push("t.priority=" + bind(input.priority));
     if (input.view === "mine") clauses.push("t.agent=" + bind(u.id));
@@ -101,7 +107,9 @@ export class TicketsRepository {
     const take = page.take ?? (page.before ? 50 : undefined);
     const result = await one<{ ticket: Ticket; messages: { id: number }[] }>(
       this.db,
-      `select to_jsonb(t)||jsonb_build_object('customer',u.name) ticket,
+      `select to_jsonb(t)||jsonb_build_object('customer',u.name,
+'answers',coalesce((select jsonb_agg(jsonb_build_object('name',f.name,'answer',v.answer) order by f.id) from field_values v join fields f on v.field=f.id where v.ticket=t.id and ($2::int is null or not f.staff_only)),'[]'::jsonb))
+||case when $2::int is null then jsonb_build_object('tags',array(select tag from ticket_tags where ticket=t.id order by tag)) else '{}'::jsonb end ticket,
 coalesce((select jsonb_agg(to_jsonb(m) order by m.id) from (
   select msg.id,a.name,msg.author,msg.body,msg.created,msg.internal,msg.filename
   from messages msg join users a on a.id=msg.author
@@ -174,7 +182,7 @@ from (select 1) a left join rules r on r.category=$2 returning id`,
     await db.query(
       `update tickets set updated=statement_timestamp(),status=case when $2 then 'open' else 'waiting' end,score=null,
 resolved_at=null,
-next_due=case when $2 and answered is not null then coalesce(next_due,deadline(statement_timestamp(),followup,calendar)) end,
+next_due=case when $2 and answered is not null then coalesce(next_due,service_deadline(statement_timestamp(),followup,calendar,category)) end,
 missed_replies=missed_replies+case when not $2 and next_due<statement_timestamp() then 1 else 0 end,
 answered=case when $2 then answered else coalesce(answered,statement_timestamp()) end where id=$1`,
       [key, customer],
@@ -182,9 +190,11 @@ answered=case when $2 then answered else coalesce(answered,statement_timestamp()
   }
   async change(db: Connection, key: number, t: Ticket, category?: string) {
     if (category)
-      await one(db, "select category from services where category=$1", [
-        t.category,
-      ]);
+      await one(
+        db,
+        "select category from services where category=$1 for share",
+        [t.category],
+      );
     const assignee = t.agent
       ? await one<{ name: string }>(
           db,

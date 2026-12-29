@@ -246,3 +246,35 @@ test("editors and confirmation dialogs keep focus and fit a small screen", async
   await dialog.getByText("انصراف").click();
   await expect(page.locator(".mobile-new")).toBeFocused();
 });
+test("administrator configures a service field and applies a tag", async ({
+  page,
+}) => {
+  await login(
+    page,
+    process.env.ADMIN_EMAIL || "admin@desk.test",
+    process.env.ADMIN_PASSWORD!,
+  );
+  await page.getByRole("button", { name: "ساختار و فرم‌ها" }).click();
+  const field = "مدل دستگاه " + Date.now(),
+    tag = "بازبینی " + Date.now();
+  const tags = page.locator(".structure details").first();
+  await tags.locator("[name=name]").fill(tag);
+  await tags.getByText("ذخیره", { exact: true }).click();
+  await expect(tags.locator(".tag").filter({ hasText: tag })).toBeVisible();
+  const fields = page.locator(".structure details").nth(1);
+  await fields.locator("summary").click();
+  await fields.locator("[name=category]").selectOption("فنی");
+  await fields.locator("[name=name]").fill(field);
+  await fields.getByText("ذخیره", { exact: true }).click();
+  await expect(fields).toContainText(field);
+  await page.getByRole("button", { name: "تیکت جدید", exact: true }).click();
+  await page.locator("dialog [name=category]").selectOption("فنی");
+  await expect(page.getByLabel(field)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "صندوق تیکت‌ها" }).click();
+  await page.getByLabel("افزودن برچسب").selectOption({ label: tag });
+  await expect(page.locator(".thread .tag")).toContainText(tag);
+  await page.getByLabel("فیلترها").click();
+  await page.getByLabel("فیلتر برچسب").selectOption({ label: tag });
+  await expect(page.locator(".item")).toHaveCount(1);
+});

@@ -69,6 +69,7 @@ export class Database extends Pool {
         "migrations/002.sql",
         "migrations/003.sql",
         "migrations/004.sql",
+        "migrations/005.sql",
       ]) {
         const applied = await db.query(
           "insert into migrations(version) values($1) on conflict do nothing returning version",

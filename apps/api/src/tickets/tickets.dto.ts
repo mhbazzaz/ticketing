@@ -9,7 +9,7 @@ export const fields = z.object({
 });
 export const patch = fields
   .partial()
-  .extend({ version: id.optional() })
+  .extend({ version: id.optional(), tags: z.array(id).max(50).optional() })
   .strict();
 export const message = z.object({
   body,
@@ -21,6 +21,9 @@ export const create = message.omit({ internal: true }).extend({
   category: title,
   priority,
   answer: title.optional(),
+  answers: z
+    .record(z.string().regex(/^[1-9][0-9]*$/), z.string().max(4000))
+    .optional(),
   owner: id.optional(),
   channel: z.enum(["portal", "chat", "phone", "email"]).default("portal"),
 });
@@ -31,6 +34,7 @@ export type Create = z.infer<typeof create>;
 const pageSize = z.coerce.number().int().min(1).max(100);
 export const queue = z.object({
   take: pageSize.default(50),
+  tag: z.coerce.number().int().positive().max(2147483647).optional(),
   cursor: z.string().max(64).optional(),
   q: z.string().trim().max(180).default(""),
   status: fields.shape.status.optional(),

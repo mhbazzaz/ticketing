@@ -84,3 +84,9 @@ The Next.js app under [apps/web](apps/web) uses the same origin for requests and
 - **صف ارسال** shows the latest 100 outgoing jobs and allows retry of failed customer deliveries. Local development leaves delivery disabled by default.
 
 See [deployment and provider setup](docs/deployment.md) and [tested scope and limits](docs/coverage.md).
+
+## Organization and intake
+
+Admins can open **ساختار و فرم‌ها** to define colored tags, service fields, customer companies, teams, shifts and service routing. Staff can add or remove a tag in a ticket, filter the queue by tag and group reports by tag. Tickets with multiple tags contribute once to each matching group.
+
+Use **شیفت‌های کاری** for weekly local hours. Assign a shift to a team or service under **تیم و شیفت خدمات**. An explicit service shift takes precedence over a team shift. Unconfigured services retain the existing SLA policy. Saving an existing team or shift name replaces that configuration.

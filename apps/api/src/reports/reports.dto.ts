@@ -4,7 +4,15 @@ export const filter = z
     from: z.iso.date().optional(),
     to: z.iso.date().optional(),
     group: z
-      .enum(["day", "agent", "category", "channel", "priority", "status"])
+      .enum([
+        "tag",
+        "day",
+        "agent",
+        "category",
+        "channel",
+        "priority",
+        "status",
+      ])
       .default("day"),
   })
   .refine((f) => !f.from || !f.to || f.from <= f.to);

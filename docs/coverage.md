@@ -32,3 +32,9 @@ All 1,120 measured requests succeeded and the shared thread retained all 100 rep
 - Agent permissions apply within one organization. There are no separate customer organizations or nested teams.
 - Reports group tickets by creation date and current state. A historical event warehouse and scheduled report email are outside this version.
 - Local tests did not send paid messages, place calls, connect a real mailbox or deploy to a server. See [provider setup](deployment.md) for the required relay, accounts and operating constraints.
+
+## Organization foundations
+
+Migration 005 adds customer company membership, team rosters and leads, weekly shifts, service routing, tags, and per-service text, textarea, numeric and single-select fields. Customer intake omits staff-only definitions and answers. The ticket API rejects field IDs outside the permitted service. Inbound providers do not fill portal-specific custom fields. Existing single-field answers remain in the original message and matching first-line values are also backfilled.
+
+A company is a customer grouping in this phase. Ticket ownership remains the customer boundary. Staff permissions still span the deployment. Do not rely on company membership or teams for managed-service tenant isolation. Routes select calendars and do not yet distribute work among members.

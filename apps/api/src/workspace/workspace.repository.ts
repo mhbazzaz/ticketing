@@ -39,20 +39,20 @@ export class WorkspaceRepository {
       .rows;
   }
   async service(s: z.infer<typeof dto.service>) {
-    const exists = await this.db.query(
-      "select 1 from services where category=$1",
-      [s.category],
-    );
-    if (exists.rowCount)
-      throw new ConflictException("خدمتی با این نام از قبل وجود دارد");
-    return one<{ category: string }>(
-      this.db,
-      "insert into services(category,description,field) values($1,$2,$3) returning category",
-      [s.category, s.description, s.field],
-    );
+    return this.db.transaction(async (db) => {
+      await db.query("select pg_advisory_xact_lock(716813)");
+      const result = await db.query(
+        "insert into services(category,description,field) values($1,$2,$3) on conflict do nothing returning category",
+        [s.category, s.description, s.field],
+      );
+      if (!result.rowCount)
+        throw new ConflictException("خدمتی با این نام از قبل وجود دارد");
+      return result.rows[0];
+    });
   }
   updateService(current: string, s: z.infer<typeof dto.service>) {
     return this.db.transaction(async (db) => {
+      await db.query("select pg_advisory_xact_lock(716813)");
       const found = await db.query(
         "select category from services where category=$1 for update",
         [current],
@@ -74,10 +74,6 @@ export class WorkspaceRepository {
           current,
         ]);
         await db.query("update rules set category=$1 where category=$2", [
-          s.category,
-          current,
-        ]);
-        await db.query("update flows set category=$1 where category=$2", [
           s.category,
           current,
         ]);

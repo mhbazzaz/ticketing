@@ -300,6 +300,7 @@ export function Report() {
             <Options
               map={{
                 day: "روز",
+                tag: "برچسب",
                 agent: "کارشناس",
                 category: "خدمت",
                 priority: "اولویت",

@@ -1,3 +1,4 @@
+import { saveAnswers } from "../organization";
 import {
   Injectable,
   BadRequestException,
@@ -16,6 +17,7 @@ import {
 } from "./tickets.dto";
 import { TicketsRepository } from "./tickets.repository";
 const labels: Record<string, string> = {
+  tags: "برچسب‌ها",
   agent: "کارشناس",
   priority: "اولویت",
   category: "دسته‌بندی",
@@ -89,6 +91,16 @@ export class Tickets {
       ...input,
       channel: provider || input.channel,
     });
+    if (!provider)
+      await saveAnswers(
+        db,
+        ticket.id,
+        input.category,
+        input.answers ?? {},
+        author === owner,
+        input.answer,
+        service.field,
+      );
     await this.repo.append(db, ticket.id, author, {
       ...input,
       body: service.field
@@ -140,6 +152,15 @@ export class Tickets {
         ["closed", "resolved"].includes(t.status)
       )
         throw new ConflictException();
+      if (change.tags) {
+        const tags = [...new Set(change.tags)];
+        await db.query("delete from ticket_tags where ticket=$1", [key]);
+        const result = await db.query(
+          "insert into ticket_tags select $1,id from tags where id=any($2)",
+          [key, tags],
+        );
+        if (result.rowCount !== tags.length) throw new BadRequestException();
+      }
       const assignee = await this.repo.change(db, key, t, change.category);
       await this.repo.append(db, key, u.id, {
         internal: true,

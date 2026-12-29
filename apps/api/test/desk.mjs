@@ -583,3 +583,136 @@ test("service field stays stable during ticket creation while other readers proc
     [prefix],
   );
 });
+test("service rename preserves routing, shift deadlines and team membership", async () => {
+  const original = prefix + "-previous",
+    category = prefix + "-shift";
+  await request("admin", "services", {
+    category: original,
+    description: "test",
+  });
+  await request("admin", "automation", {
+    category: original,
+    agent: agent.id,
+    priority: null,
+    channel: null,
+    escalate: null,
+    approval: false,
+  });
+  const shift = await request("admin", "organization/shifts", {
+    name: original,
+    zone: "UTC",
+    week: { 1: ["09:00", "12:00"], 2: ["10:00", "14:00"] },
+  });
+  const team = await request("admin", "organization/teams", {
+    name: original,
+    lead: agent.id,
+    shift: shift.id,
+    members: [],
+  });
+  await request("admin", "organization/routes", {
+    category: original,
+    team: team.id,
+    shift: null,
+  });
+  await request(
+    "admin",
+    "services/" + original,
+    { category, description: "renamed" },
+    200,
+    "PATCH",
+  );
+  const {
+    rows: [result],
+  } = await db.query(
+    "select service_deadline('2026-01-05 11:00Z',3,false,$1) due, (select count(*)::int from flows where category=$1) flows",
+    [category],
+  );
+  assert.equal(result.flows, 1);
+  assert.equal(result.due.toISOString(), "2026-01-06T12:00:00.000Z");
+  assert.deepEqual(
+    (await request("admin", "organization")).teams.find((t) => t.id === team.id)
+      .members,
+    [agent.id],
+  );
+  await request(
+    "admin",
+    "organization/shifts",
+    { name: original, week: {} },
+    400,
+  );
+});
+test("intake validates answers and separates customer fields, staff tags and companies", async () => {
+  const customer = { name: "tester", email: email("tester"), password };
+  await request("tester", "register", customer);
+  await request("tester", "login", customer);
+  const owner = (await request("tester", "me")).id;
+  const category = prefix + "-forms";
+  await request("admin", "services", { category, description: "form" });
+  const company = await request("admin", "organization/companies", {
+    name: category,
+  });
+  await request("admin", "organization/customer", {
+    id: owner,
+    company: company.id,
+  });
+  await request("tester", "organization", undefined, 403);
+  await request("agent", "organization/companies", { name: category }, 403);
+  const publicField = await request("admin", "organization/fields", {
+    name: "model",
+    category,
+    kind: "select",
+    options: ["alpha", "beta"],
+    required: true,
+  });
+  const hidden = await request("admin", "organization/fields", {
+    name: "cost",
+    category,
+    kind: "number",
+    staff_only: true,
+  });
+  assert.ok(
+    !(await request("tester", "fields")).some((f) => f.id === hidden.id),
+  );
+  const payload = {
+    subject: "device",
+    category,
+    priority: "normal",
+    body: "broken",
+  };
+  await request("tester", "tickets", payload, 400);
+  await request(
+    "tester",
+    "tickets",
+    { ...payload, answers: { [publicField.id]: "gamma" } },
+    400,
+  );
+  const answers = { [publicField.id]: "alpha", [hidden.id]: "45" };
+  await request("tester", "tickets", { ...payload, answers }, 400);
+  const { id } = await request("admin", "tickets", {
+    ...payload,
+    answers,
+    owner,
+  });
+  const path = "tickets/" + id;
+  const tag = await request("admin", "organization/tags", {
+    name: category,
+    color: "#ac3321",
+  });
+  await request("agent", path, { tags: [tag.id] }, 200, "PATCH");
+  assert.equal((await request("agent", path)).ticket.answers.length, 2);
+  const detail = (await request("tester", path)).ticket;
+  assert.equal(detail.tags, undefined);
+  assert.deepEqual(detail.answers, [{ name: "model", answer: "alpha" }]);
+  await request("tester", "tags", undefined, 403);
+  assert.equal(
+    (await request("admin", "tickets/queue?tag=" + tag.id)).items[0].id,
+    id,
+  );
+  assert.ok(
+    (await request("admin", "reports?group=tag")).some(
+      (r) => r.label === category,
+    ),
+  );
+  await request("admin", "tags/" + tag.id, undefined, 200, "DELETE");
+  assert.deepEqual((await request("agent", path)).ticket.tags, []);
+});

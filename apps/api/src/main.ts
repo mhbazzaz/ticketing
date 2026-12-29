@@ -1,3 +1,4 @@
+import { OrganizationController } from "./organization";
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { Module } from "@nestjs/common";
@@ -14,6 +15,7 @@ import { ReportsModule } from "./reports/reports.module";
 import { AutomationModule } from "./automation/automation.module";
 import { Tickets } from "./tickets/tickets.service";
 @Module({
+  controllers: [OrganizationController],
   imports: [
     CoreModule,
     AccountsModule,

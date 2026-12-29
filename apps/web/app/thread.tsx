@@ -1,3 +1,4 @@
+import type { IntakeField, Tag } from "@desk/contracts";
 import { Modal, Confirm } from "./modal";
 import { Feedback } from "./surveys";
 import { useState, useEffect, useRef } from "react";
@@ -76,6 +77,9 @@ export function Create({
   open,
 }: Props & { message: string; close: () => void; open: (id: number) => void }) {
   const [category, setCategory] = useState(categories[0] || "");
+  const { data: fields = [] } = useSWR<IntakeField[]>("fields", (k: string) =>
+    api<IntakeField[]>(k),
+  );
   const current = services.find((s) => s.category === category);
   const { data: articles = [] } = useSWR<Article[]>(
     category ? "articles?category=" + encodeURIComponent(category) : null,
@@ -95,6 +99,11 @@ export function Create({
             try {
               const result = await api<{ id: number }>("tickets", {
                 ...data,
+                answers: Object.fromEntries(
+                  Object.entries(data)
+                    .filter(([k]) => k.startsWith("field-"))
+                    .map(([k, v]) => [k.slice(6), v]),
+                ),
                 owner: Number(data.owner) || undefined,
                 file: await attachment(form),
               });
@@ -173,6 +182,36 @@ export function Create({
               <input name="answer" required minLength={2} maxLength={180} />
             </label>
           )}
+          {fields
+            .filter((f) => f.category === category)
+            .map((f) => {
+              const attrs = { name: "field-" + f.id, required: f.required };
+              return (
+                <label key={f.id}>
+                  {f.name}
+                  {f.required ? " *" : ""}
+                  {f.staff_only ? " · داخلی" : ""}
+                  {f.kind === "select" ? (
+                    <select {...attrs}>
+                      <option value="">انتخاب کنید</option>
+                      {f.options.map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </select>
+                  ) : f.kind === "textarea" ? (
+                    <textarea {...attrs} maxLength={4000} />
+                  ) : (
+                    <input
+                      {...attrs}
+                      type={f.kind}
+                      step={f.kind === "number" ? "any" : undefined}
+                      maxLength={4000}
+                    />
+                  )}
+                  {f.hint && <small>{f.hint}</small>}
+                </label>
+              );
+            })}
           {articles.map((a) => (
             <details key={a.id}>
               <summary>
@@ -229,6 +268,10 @@ export function Thread({
   id: number;
   back: () => void;
 }) {
+  const { data: tags = [] } = useSWR<Tag[]>(
+    me.role !== "customer" ? "tags" : null,
+    (k: string) => api<Tag[]>(k),
+  );
   const [queued, setQueued] = useState(false);
   const path = "tickets/" + id;
   const { data, mutate, error } = useSWR<ThreadPage>(
@@ -396,6 +439,54 @@ export function Thread({
             />
             {queued && <small role="status">تماس در صف قرار گرفت</small>}
           </div>
+        )}
+        {agent && tags.length > 0 && (
+          <div className="tag-list">
+            {tags
+              .filter((a) => t.tags?.includes(a.id))
+              .map((a) => (
+                <button
+                  type="button"
+                  className="tag"
+                  key={a.id}
+                  aria-label={"برداشتن " + a.name}
+                  onClick={() =>
+                    change({ tags: t.tags?.filter((x) => x !== a.id) })
+                  }
+                >
+                  <i style={{ background: a.color }} />
+                  {a.name} ×
+                </button>
+              ))}
+            <select
+              aria-label="افزودن برچسب"
+              value=""
+              onChange={(e) =>
+                change({ tags: [...(t.tags || []), Number(e.target.value)] })
+              }
+            >
+              <option disabled value="">
+                + برچسب
+              </option>
+              {tags
+                .filter((a) => !t.tags?.includes(a.id))
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+        )}
+        {!!t.answers?.length && (
+          <details className="answers">
+            <summary>مشخصات درخواست · {fa(t.answers.length)}</summary>
+            {t.answers.map((a, i) => (
+              <p key={i}>
+                <b>{a.name}</b> · <bdi>{a.answer}</bdi>
+              </p>
+            ))}
+          </details>
         )}
       </header>
       <div className="messages" ref={area}>
