@@ -14,18 +14,6 @@ import { WorkspaceService } from "./workspace.service";
 @Controller()
 export class WorkspaceController {
   constructor(private service: WorkspaceService) {}
-  @Get("articles") articles(@Query("category") category?: string) {
-    return this.service.articles(category);
-  }
-  @Post("articles") article(@Current() u: User, @Body() data: unknown) {
-    return this.service.article(u, data);
-  }
-  @Delete("articles/:id") removeArticle(
-    @Current() u: User,
-    @Param("id", ParseIntPipe) id: number,
-  ) {
-    return this.service.removeArticle(u, id);
-  }
   @Get("services") services() {
     return this.service.services();
   }

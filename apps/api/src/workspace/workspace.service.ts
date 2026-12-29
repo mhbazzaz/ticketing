@@ -5,19 +5,6 @@ import { WorkspaceRepository } from "./workspace.repository";
 @Injectable()
 export class WorkspaceService {
   constructor(private repo: WorkspaceRepository) {}
-  articles(category?: string) {
-    return this.repo.articles(
-      parse(dto.article.shape.category.optional(), category),
-    );
-  }
-  article(u: User, data: unknown) {
-    permit(u, "publish");
-    return this.repo.article(parse(dto.article, data));
-  }
-  removeArticle(u: User, id: number) {
-    staff(u, true);
-    return this.repo.removeArticle(id);
-  }
   services() {
     return this.repo.services();
   }

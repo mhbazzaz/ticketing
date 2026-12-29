@@ -50,3 +50,7 @@ Shift zones use PostgreSQL time zone names, defaulting to Asia/Tehran. Configure
 Apply migrations 006 through 008 through the migration job. The existing minute worker claims due reminders, overdue tickets and automatic closures in batches of 250. Closing is disabled until the administrator sets the resolved or waiting timeout in hours. It uses the last ticket update, skips pending approvals and writes an internal timeline entry. Clearing both timeouts disables the policy. The manual automation check also runs maintenance.
 
 In-app notices default on and optional notification mail defaults off. SMTP_URL, MAIL_FROM and OUTBOX_ENABLED control delivery through the existing outbox. Configure SMTP before enabling mail. Existing channel replies remain separate. The notice panel shows the latest 100 notices and up to 100 outstanding activities.
+
+## Knowledge publishing
+
+Migration 009 preserves existing articles as published for signed-in customers. The public help pages use INTERNAL_API for server-side requests. Expose /help and /api/help on the same origin. Publication to a company-restricted portal never makes an article anonymously readable. The editor accepts one PNG, JPEG or WebP up to 2 MiB per article and an HTTPS video URL. Use a media host with appropriate access controls, since external video URLs are independently hosted.

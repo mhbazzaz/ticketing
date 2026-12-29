@@ -1,3 +1,4 @@
+import { Suggestions, SearchKnowledge } from "./knowledge";
 import { InsertMacro, Teamwork, eligible } from "./ticket-tools";
 import type { IntakeField, Tag } from "@desk/contracts";
 import { Modal, Confirm } from "./modal";
@@ -82,10 +83,8 @@ export function Create({
     api<IntakeField[]>(k),
   );
   const current = services.find((s) => s.category === category);
-  const { data: articles = [] } = useSWR<Article[]>(
-    category ? "articles?category=" + encodeURIComponent(category) : null,
-    (k: string) => api<Article[]>(k),
-  );
+  const [topic, subject] = useState(""),
+    [detail, describe] = useState("");
   const [saving, setSaving] = useState(false);
   return (
     <Modal title="تیکت جدید" close={close} busy={saving}>
@@ -137,6 +136,7 @@ export function Create({
             <input
               placeholder="موضوع درخواست را کوتاه بنویسید"
               name="subject"
+              onChange={(e) => subject(e.target.value)}
               required
               minLength={2}
               maxLength={180}
@@ -213,19 +213,17 @@ export function Create({
                 </label>
               );
             })}
-          {articles.map((a) => (
-            <details key={a.id}>
-              <summary>
-                <FileText />
-                راهنما · {a.title}
-              </summary>
-              <p>{a.body}</p>
-            </details>
-          ))}
+          <Suggestions
+            run={run}
+            close={close}
+            category={category}
+            query={topic + " " + detail}
+          />
           <label>
             شرح درخواست
             <textarea
               name="body"
+              onChange={(e) => describe(e.target.value)}
               placeholder="جزئیات درخواست و مراحل انجام‌شده را بنویسید…"
               required
               rows={4}
@@ -315,7 +313,11 @@ export function Thread({
     saveDraft(draftKey, value);
   }
   const { data: articles = [] } = useSWR<Article[]>(
-    me.role !== "customer" ? "articles" : null,
+    me.role !== "customer"
+      ? note
+        ? "articles"
+        : "knowledge/reply/" + id
+      : null,
     (k: string) => api<Article[]>(k),
   );
   const area = useRef<HTMLDivElement>(null);
@@ -714,23 +716,14 @@ export function Thread({
                 insert={(body) => setText(text + body)}
               />
             )}
-            {agent && articles.length > 0 && (
-              <label className="upload">
-                <BookOpen />
-                دانشنامه
-                <select
-                  aria-label="درج از دانشنامه"
-                  value=""
-                  onChange={(e) => setText(text + e.target.value)}
-                >
-                  <option value="">انتخاب از دانشنامه</option>
-                  {articles.map((a) => (
-                    <option key={a.id} value={a.body}>
-                      {a.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {agent && (
+              <SearchKnowledge
+                articles={articles}
+                id={id}
+                category={t.category}
+                run={run}
+                insert={(body) => setText(text + body)}
+              />
             )}
           </div>
           <button

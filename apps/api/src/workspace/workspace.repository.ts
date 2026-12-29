@@ -9,31 +9,6 @@ import { Database, one } from "../core";
 @Injectable()
 export class WorkspaceRepository {
   constructor(private db: Database) {}
-  async articles(category?: string) {
-    if (category)
-      return (
-        await this.db.query(
-          "select * from articles where category=$1 order by id desc limit 2",
-          [category],
-        )
-      ).rows;
-    return (await this.db.query("select * from articles order by id desc"))
-      .rows;
-  }
-  article(a: z.infer<typeof dto.article>) {
-    return one<{ id: number }>(
-      this.db,
-      "insert into articles(title,body,category) values($1,$2,$3) on conflict(title) do update set body=$2,category=$3 returning id",
-      [a.title, a.body, a.category],
-    );
-  }
-  removeArticle(id: number) {
-    return one<{ id: number }>(
-      this.db,
-      "delete from articles where id=$1 returning id",
-      [id],
-    );
-  }
   async services() {
     return (await this.db.query("select * from services order by category"))
       .rows;

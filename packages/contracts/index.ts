@@ -41,6 +41,23 @@ export type Entry = {
   author: number;
 };
 export type Article = {
+  tags: string[];
+  slug: string;
+  image: boolean;
+  video?: string;
+  state?: "draft" | "review" | "published" | "archived";
+  visibility?: string;
+  review?: string;
+  author?: number;
+  company?: number;
+  team?: number;
+  portal: number;
+  section?: number;
+  collection?: number;
+  meta_title?: string;
+  description?: string;
+  portal_name?: string;
+  color?: string;
   id: number;
   title: string;
   body: string;
@@ -134,3 +151,23 @@ export type NotificationFeed = {
   inbox: boolean;
 };
 export type ClosingPolicy = { resolved: number | null; waiting: number | null };
+export type KnowledgeSection = Named & {
+  portal: number;
+  parent: number | null;
+  position: number;
+};
+export type Catalog = {
+  sections: KnowledgeSection[];
+  portals: (Named & { color: string })[];
+  collections: Named[];
+  teams: Named[];
+  companies: Named[];
+};
+export type ArticleStats = {
+  id: number;
+  title: string;
+  negative: number;
+  positive: number;
+  seen: number;
+  solved: number;
+};

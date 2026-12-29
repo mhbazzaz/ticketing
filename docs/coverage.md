@@ -28,8 +28,8 @@ All 1,120 measured requests succeeded and the shared thread retained all 100 rep
 ## Boundaries
 
 - The chat is authenticated and ticket-based. There is no anonymous third-party widget.
-- Workflows handle service, priority and channel matching, one approval stage and a single escalation. The work week is fixed and holidays are configurable.
-- Agent permissions apply within one organization. There are no separate customer organizations or nested teams.
+- Workflows handle service, priority and channel matching, one approval stage and a single escalation. Services and teams can use custom shifts and holidays.
+- Agent permissions apply within one organization. Companies group customers and teams are flat.
 - Reports group tickets by creation date and current state. A historical event warehouse and scheduled report email are outside this version.
 - Local tests did not send paid messages, place calls, connect a real mailbox or deploy to a server. See [provider setup](deployment.md) for the required relay, accounts and operating constraints.
 
@@ -42,3 +42,7 @@ A company is a customer grouping in this phase. Ticket ownership remains the cus
 ## Ticket operations
 
 The API suite covers macro rendering and permissions, watcher and mention checks, private views, email enqueueing, concurrent reminder processing and automatic closing. Chromium covers template insertion, mentions, custom fields, tags and pinning a view. Notification email tests inspect the queue. No live messaging provider was used. Staff presence uses a private SSE event and a 45-second expiry. Staff can create activities for one assignee. SMS notification preferences and multi-person meeting invitations are still outstanding.
+
+## Knowledge
+
+Public pages render Markdown with raw HTML disabled. Article images have separate public and authenticated access checks. The integration suite verifies submission, publication permissions, ratings, company visibility, public search and suggestion events. The browser suite opens a suggestion during intake and follows its anonymous permalink. The suggestion counter counts each returned article once per form session, not unique visitors.

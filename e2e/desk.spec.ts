@@ -123,7 +123,9 @@ test("manager builds a survey, checks delivery queue and exports reports", async
   await page.getByRole("button", { name: "گزارش‌ها" }).click();
   await page.locator("[name=group]").selectOption("channel");
   await page.getByText("اجرا", { exact: true }).click();
-  await expect(page.locator("table")).toContainText("پرتال");
+  await expect(
+    page.getByRole("table", { name: "گزارش تیکت‌ها" }),
+  ).toContainText("پرتال");
   const download = page.waitForEvent("download");
   await page.locator('a[download],a[href*="reports/csv"]').first().click();
   expect((await download).suggestedFilename()).toBe("report.csv");
@@ -311,4 +313,38 @@ test("agent inserts a macro, mentions a watcher and pins a view", async ({
   await dialog.locator("[name=pinned]").check();
   await dialog.getByText("اعمال نما").click();
   await expect(page.locator(".pinned")).toContainText(title);
+});
+test("published knowledge is searchable at intake and on its public page", async ({
+  page,
+}) => {
+  await login(
+    page,
+    process.env.ADMIN_EMAIL || "admin@desk.test",
+    process.env.ADMIN_PASSWORD!,
+  );
+  const slug = "repair-" + Date.now(),
+    title = "راهنمای عیب‌یابی " + Date.now();
+  const result = await page.request.post("/api/articles", {
+    headers: { "x-desk": "1" },
+    data: {
+      slug,
+      title,
+      category: "فنی",
+      body: "## روش بررسی\n\n**بررسی دستگاه**",
+      visibility: "public",
+    },
+  });
+  expect(result.ok()).toBeTruthy();
+  await page.getByRole("button", { name: "تیکت جدید", exact: true }).click();
+  await page.locator("dialog [name=category]").selectOption("فنی");
+  await page.getByText(title, { exact: false }).first().click();
+  await expect(page.locator("dialog .rich-text strong")).toHaveText(
+    "بررسی دستگاه",
+  );
+  await page.getByText("مشکلم حل شد، بستن فرم").click();
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await page.context().clearCookies();
+  await page.goto("/help/" + slug);
+  await expect(page.locator("h1")).toHaveText(title);
+  await expect(page.locator(".rich-text strong")).toHaveText("بررسی دستگاه");
 });

@@ -24,7 +24,9 @@ export const access = z.object({
         "approve",
         "surveys",
         "macros",
+        "kb_edit",
+        "kb_publish",
       ]),
     )
-    .max(7),
+    .max(9),
 });

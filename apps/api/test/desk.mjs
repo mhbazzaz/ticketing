@@ -857,3 +857,74 @@ test("staff presence excludes the viewer and is hidden from customers", async ()
     ),
   );
 });
+test("knowledge review, company scope, public access and deflection", async () => {
+  const data = {
+    title: prefix + "guide",
+    body: "## Repair\n\n**device**",
+    category: "فنی",
+    tags: ["device"],
+    visibility: "public",
+    state: "review",
+  };
+  await request("admin", "agents/" + agent.id + "/access", {
+    permissions: ["tickets", "kb_edit"],
+  });
+  await request("agent", "articles", { ...data, state: "published" }, 403);
+  const { id: article } = await request("agent", "articles", data);
+  const exists = async (who, path) =>
+    (await request(who, path)).some((a) => a.id === article);
+  assert.ok(!(await exists("guest", "help")));
+  assert.ok(!(await exists("tester", "articles?manage=1")));
+  await request(
+    "agent",
+    "knowledge/" + article + "/decision",
+    { approve: true, comment: "approve" },
+    403,
+  );
+  await request("admin", "knowledge/" + article + "/decision", {
+    approve: true,
+    comment: "approved",
+  });
+  assert.ok(await exists("guest", "help"));
+  assert.ok(
+    await exists(
+      "tester",
+      "knowledge/suggest?category=" + encodeURIComponent("فنی") + "&q=device",
+    ),
+  );
+  await request("tester", "knowledge/" + article + "/event", {
+    kind: "solved",
+  });
+  await request("tester", "knowledge/" + article + "/event", {
+    kind: "rating",
+    helpful: false,
+  });
+  const report = (await request("admin", "knowledge/metrics")).find(
+    (a) => a.id === article,
+  );
+  assert.equal(report.solved, 1);
+  assert.equal(report.negative, 1);
+  await request("admin", "articles", {
+    ...data,
+    id: article,
+    visibility: "company",
+    company: 1,
+    state: "published",
+  });
+  assert.ok(!(await exists("tester", "articles")));
+  assert.ok(!(await exists("guest", "help")));
+  await request(
+    "tester",
+    "knowledge/" + article + "/event",
+    { kind: "rating", helpful: true },
+    404,
+  );
+  await request("admin", "articles", {
+    ...data,
+    id: article,
+    visibility: "staff",
+    state: "published",
+  });
+  assert.ok(!(await exists("tester", "articles")));
+  assert.ok(await exists("agent", "articles"));
+});

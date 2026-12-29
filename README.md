@@ -96,3 +96,9 @@ Use **شیفت‌های کاری** for weekly local hours. Assign a shift to a t
 Use **پاسخ‌های آماده** to manage templates with the macros permission. The composer can insert templates and knowledge text separately. Select a staff member after typing @ to notify them without embedding staff details in the public text. Open the collaboration button beside the ticket status to manage watchers and activities. The bell opens reminders, notices and delivery preferences.
 
 Choose **فیلترها** then **نمای پیشرفته** for date, organization, deadline, attachment and custom answer filters. A named view saves the current search, filters, order and displayed columns. Share it with a team you belong to or keep it private. A pinned view appears above the queue. An exact ticket number can be searched with a leading #.
+
+## Knowledge publishing
+
+Open **دانشنامه** for the Markdown editor, article search, audience selection and publication review. Existing publishers retain publishing access. Grant kb_edit to authors who submit drafts and kb_publish to reviewers. Administrators can create portals, nested sections and public collections. Public, published articles on unrestricted portals appear under /help. Share a collection using /help?collection=ID.
+
+The intake form ranks up to five suggestions. The reply picker uses the customer's article access for public messages and the agent's access for internal notes. The reports page includes suggestion counts, self-reported resolutions without a ticket and article votes.

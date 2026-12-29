@@ -2051,3 +2051,54 @@ html[data-theme="dark"] textarea::placeholder {
     flex-wrap: wrap;
   }
 }
+.rich-text {
+  overflow-wrap: anywhere;
+  line-height: 2;
+  color: var(--text);
+  margin-block: 14px;
+}
+.rich-text :is(img, video) {
+  max-width: 100%;
+  height: auto;
+  max-height: 480px;
+}
+.rich-text :is(pre, table) {
+  display: block;
+  max-width: 100%;
+  overflow: auto;
+}
+.rich-text pre {
+  background: var(--canvas);
+  padding: 12px;
+  direction: ltr;
+}
+.rich-text p {
+  white-space: normal;
+}
+.public-guide {
+  display: block;
+  color: var(--ink);
+  background: var(--paper);
+  padding: 24px;
+  border-radius: var(--radius);
+  text-decoration: none;
+}
+.editor-actions,
+.modal fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.modal fieldset {
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 12px;
+}
+.modal fieldset label {
+  flex: none;
+}
+.editor-actions button {
+  background: var(--tint);
+  padding: 6px 10px;
+  font-size: 13px;
+}

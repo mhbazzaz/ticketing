@@ -10,6 +10,8 @@ const rights = {
   approve: "تأیید درخواست",
   surveys: "مدیریت نظرسنجی",
   macros: "مدیریت پاسخ‌های آماده",
+  kb_edit: "نگارش دانشنامه",
+  kb_publish: "تأیید انتشار دانشنامه",
 };
 export function Security({
   me,

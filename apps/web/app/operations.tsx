@@ -323,7 +323,7 @@ export function Report() {
         <p>تیکتی در این بازه ثبت نشده است</p>
       ) : (
         <div className="table">
-          <table>
+          <table aria-label="گزارش تیکت‌ها">
             <thead>
               <tr>
                 {[

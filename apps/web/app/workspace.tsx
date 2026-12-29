@@ -1,6 +1,21 @@
+import {
+  canEdit,
+  ArticleForm,
+  ArticleActions,
+  articleData,
+  CatalogTools,
+  KnowledgeReport,
+} from "./knowledge";
 import { Modal, Confirm } from "./modal";
 import { Plus } from "lucide-react";
-import { FileText, Search, Layers, Users, Workflow, Pencil } from "lucide-react";
+import {
+  FileText,
+  Search,
+  Layers,
+  Users,
+  Workflow,
+  Pencil,
+} from "lucide-react";
 import type { Service } from "@desk/contracts";
 import { Report } from "./operations";
 import useSWR, { useSWRConfig } from "swr";
@@ -19,8 +34,11 @@ export function Workspace({
   message,
 }: Props & { page: number; message: string }) {
   const { mutate } = useSWRConfig();
+  const [editingGuide, setGuide] = useState<Article>(),
+    [portal, setPortal] = useState(0),
+    [section, setSection] = useState(0);
   const { data: articles = [] } = useSWR<Article[]>(
-    page === 1 ? "articles" : null,
+    page === 1 ? "articles?manage=1" : null,
     (k: string) => api<Article[]>(k),
   );
   const { data: rules = [] } = useSWR<Rule[]>(
@@ -57,8 +75,11 @@ export function Workspace({
   const matches = (value: string) =>
     value.toLowerCase().includes(q.trim().toLowerCase());
   const results = people.filter((p) => matches(p.name + " " + p.email));
-  const guides = articles.filter((a) =>
-    matches(a.title + " " + a.category + " " + a.body),
+  const guides = articles.filter(
+    (a) =>
+      (!portal || a.portal === portal) &&
+      (!section || a.section === section) &&
+      matches([a.title, a.category, a.body, ...a.tags].join(" ")),
   );
   const path =
     page === 1
@@ -83,6 +104,7 @@ export function Workspace({
           : "تعریف یا تغییر قانون";
   const close = () => {
     setEditing(false);
+    setGuide(undefined);
     setServiceEdit(null);
   };
   const listedServices = services.filter((s) =>
@@ -92,6 +114,12 @@ export function Workspace({
     run(async () => {
       await api(path + "/" + encodeURIComponent(key), undefined, "DELETE");
       await mutate(path);
+      if (page === 1)
+        await mutate(
+          (k) =>
+            typeof k === "string" &&
+            (k.startsWith("articles") || k.startsWith("knowledge/reply/")),
+        );
       if (page === 5) await mutate("services");
     });
   }
@@ -157,14 +185,17 @@ export function Workspace({
           <section className="breakdown">
             <Report />
           </section>
+          <KnowledgeReport />
         </>
       ) : (
         <>
+          {page === 1 && (
+            <CatalogTools
+              {...{ admin, run, portal, setPortal, section, setSection }}
+            />
+          )}
           <div className="workspace-tools">
-            {(admin ||
-              (page === 1 &&
-                me.role === "agent" &&
-                me.permissions?.includes("publish"))) && (
+            {(admin || (page === 1 && canEdit(me))) && (
               <div className="editor-bar">
                 <button
                   className="primary"
@@ -202,10 +233,19 @@ export function Workspace({
                                     followup: Number(data.followup),
                                     resolution: Number(data.resolution),
                                   }
-                                : data,
+                                : page === 1
+                                  ? await articleData(form)
+                                  : data,
                               page === 5 && serviceEdit ? "PATCH" : "POST",
                             );
                             close();
+                            if (page === 1)
+                              await mutate(
+                                (k) =>
+                                  typeof k === "string" &&
+                                  (k.startsWith("articles") ||
+                                    k.startsWith("knowledge/reply/")),
+                              );
                             await mutate(page === 2 ? "people" : path);
                             if (page === 2) await mutate("people?scope=staff");
                             if (page === 5) await mutate("services");
@@ -216,16 +256,13 @@ export function Workspace({
                       }}
                     >
                       <div className="modal-body stack">
-                        {page === 1 && (
-                          <small>
-                            اگر عنوان تکراری باشد، مقالهٔ قبلی به‌روزرسانی
-                            می‌شود.
-                          </small>
-                        )}
                         {page !== 2 && page !== 5 && (
                           <label>
                             دسته‌بندی
-                            <select name="category">
+                            <select
+                              name="category"
+                              defaultValue={editingGuide?.category}
+                            >
                               {categories.map((c) => (
                                 <option key={c}>{c}</option>
                               ))}
@@ -233,16 +270,7 @@ export function Workspace({
                           </label>
                         )}
                         {page === 1 ? (
-                          <>
-                            <label>
-                              عنوان
-                              <input required name="title" />
-                            </label>
-                            <label>
-                              متن
-                              <textarea rows={5} required name="body" />
-                            </label>
-                          </>
+                          <ArticleForm article={editingGuide} me={me} />
                         ) : page === 5 ? (
                           <>
                             <label>
@@ -393,7 +421,15 @@ export function Workspace({
                     <bdi>{a.title}</bdi>
                     <small>{a.category}</small>
                   </summary>
-                  <p>{a.body}</p>
+                  <ArticleActions
+                    a={a}
+                    me={me}
+                    run={run}
+                    edit={() => {
+                      setGuide(a);
+                      setEditing(true);
+                    }}
+                  />
                   {admin && (
                     <Confirm
                       title="حذف مقاله"
