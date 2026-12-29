@@ -1,3 +1,4 @@
+import { Decision } from "./engine";
 import { Suggestions, SearchKnowledge } from "./knowledge";
 import { InsertMacro, Teamwork, eligible } from "./ticket-tools";
 import type { IntakeField, Tag } from "@desk/contracts";
@@ -455,21 +456,13 @@ export function Thread({
             </small>
             {t.approval === "pending" &&
               (me.role === "admin" ||
-                (agent && me.permissions?.includes("approve"))) &&
-              [true, false].map((approve) => (
-                <button
-                  key={String(approve)}
-                  onClick={() =>
-                    run(async () => {
-                      await api("automation/decision/" + id, { approve });
-                      await mutate();
-                      await refresh();
-                    })
-                  }
-                >
-                  {approve ? "تأیید" : "رد درخواست"}
-                </button>
-              ))}
+                (agent && me.permissions?.includes("approve"))) && (
+                <Decision
+                  id={id}
+                  run={run}
+                  refresh={() => Promise.all([mutate(), refresh()])}
+                />
+              )}
           </div>
         )}
         {t.escalated && (

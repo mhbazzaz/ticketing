@@ -11,4 +11,7 @@ export const flow = z.object({
   approval: z.boolean(),
 });
 export const day = z.iso.date();
-export const decision = z.object({ approve: z.boolean() });
+export const decision = z.object({
+  approve: z.boolean(),
+  comment: z.string().trim().max(1000).default(""),
+});

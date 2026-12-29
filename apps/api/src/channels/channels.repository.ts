@@ -44,6 +44,7 @@ where owner=$1 and channel=$2 and address=$3 and ((channel='email' and id=$4) or
           "insert into destinations(ticket,address) values($1,$2)",
           [id, e.from],
         );
+      if (!existing) await db.query("select run_engine($1,'created')", [id]);
       await db.query(
         "update intake set ticket=$3 where channel=$1 and external_id=$2",
         [e.channel, e.id, id],

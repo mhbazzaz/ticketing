@@ -122,6 +122,13 @@ test("manager builds a survey, checks delivery queue and exports reports", async
   await page.locator("[name=approval]").check();
   await page.getByText("افزودن قانون").click();
   await expect(page.getByText(/نیازمند تأیید/)).toBeVisible();
+  await page.locator("summary").filter({ hasText: "قوانین پیشرفته" }).click();
+  const rule = page.locator("details").filter({ hasText: "ثبت قانون پیشرفته" });
+  await rule.locator("[name=name]").fill("تغییر اولویت");
+  await rule.locator("[name=do_priority]").selectOption("high");
+  await rule.locator("[name=enabled]").uncheck();
+  await rule.getByText("ثبت قانون پیشرفته", { exact: true }).click();
+  await expect(rule.getByText(/تغییر اولویت/)).toBeVisible();
   await page.getByRole("button", { name: "صف ارسال" }).click();
   await expect(page.getByText("صد ارسال اخیر")).toBeVisible();
   await page.getByRole("button", { name: "گزارش‌ها" }).click();
@@ -405,7 +412,9 @@ test.describe("administrator workflows", () => {
       await expect(client.getByLabel("جستجو در راهنماها")).toBeVisible();
       await expect(client.getByText(title)).toBeVisible();
       await expect(client.getByText(/هنوز کمک/)).toBeDisabled();
-      await expect(client.locator(".portal-home").getByRole("alert")).toContainText("قرارداد");
+      await expect(
+        client.locator(".portal-home").getByRole("alert"),
+      ).toContainText("قرارداد");
       expect(
         await client.evaluate(() => document.documentElement.scrollWidth),
       ).toBe(375);

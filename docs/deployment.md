@@ -60,3 +60,8 @@ Migration 009 preserves existing articles as published for signed-in customers. 
 Migration 010 leaves contract enforcement off. Before enabling it, assign customers to the correct company and configure service coverage and dates in Tehran time. Enforcement applies to all ticket creation including provider identities. Existing conversations remain accessible. A successful creation consumes one quota unit in the ticket transaction. Overlapping plans are checked in order of expiry. Quota is not refunded on closure.
 
 Set the public hostname's DNS A or AAAA records to your proxy, provision TLS, forward / and /api to the web service and set PUBLIC_URL to that HTTPS origin. Update provider callback URLs and keep COOKIE_SECURE enabled. Use absolute HTTPS logo and favicon URLs. Mail branding is captured at enqueue time. Portal library downloads are restricted by company and capped at 2 MiB.
+
+## Automation
+
+Migration 011 preserves existing simple flows as the initial routing stage. Advanced rules execute in the originating transaction. A rule write does not recursively dispatch the same event. Round robin serializes the cursor on the matching rule row. If a team has no eligible member the system falls back to an administrator. Verify the roster, permissions and approvers before enabling a rule. The optional approval pause excludes pending tickets from escalation and shifts their deadlines by elapsed approval time on completion.
+The inbound JSON email relay should forward Auto-Submitted and Precedence as autoSubmitted and precedence. Automated replies, lists, bulk senders and the configured sending address are ignored.

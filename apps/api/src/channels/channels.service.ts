@@ -43,7 +43,15 @@ export class ChannelsService {
       !timingSafeEqual(actual, expected)
     )
       throw new UnauthorizedException();
-    return this.receive({ ...parse(dto.mail, data), channel: "email" });
+    const mail = parse(dto.mail, data);
+    if (
+      (mail.autoSubmitted && mail.autoSubmitted.toLowerCase() !== "no") ||
+      /^(bulk|junk|list)$/i.test(mail.precedence || "") ||
+      /^(mailer-daemon|postmaster)@/i.test(mail.from) ||
+      mail.from.toLowerCase() === process.env.MAIL_FROM?.toLowerCase()
+    )
+      return { ignored: true };
+    return this.receive({ ...mail, channel: "email" });
   }
   async twilio(
     route: "voice" | "messages",

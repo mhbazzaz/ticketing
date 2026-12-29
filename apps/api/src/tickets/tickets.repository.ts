@@ -25,7 +25,7 @@ export class TicketsRepository {
       if (input.company) clauses.push("u.company=" + bind(input.company));
       if (input.team)
         clauses.push(
-          "exists(select from service_routes r where r.category=t.category and r.team=" +
+          "coalesce((select team from ticket_team where ticket=t.id),(select team from service_routes where category=t.category)) in (" +
             bind(input.team) +
             ")",
         );
@@ -88,6 +88,8 @@ export class TicketsRepository {
       clauses.push("status not in ('resolved','closed')");
     if (input.view === "finished")
       clauses.push("status in ('resolved','closed')");
+    if (input.view === "overdue" || input.sla)
+      clauses.push("not exists(select from pauses where ticket=t.id)");
     if (input.view === "overdue")
       clauses.push(
         "least(case when answered is null then due end,next_due,resolve_due)<statement_timestamp()",

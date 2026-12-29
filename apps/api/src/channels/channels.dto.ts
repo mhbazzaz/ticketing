@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { body, title } from "../core";
 export const mail = z.object({
+  autoSubmitted: z.string().trim().max(120).optional(),
+  precedence: z.string().trim().max(64).optional(),
   id: title,
   from: z.email().max(254),
   subject: title,

@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, ForbiddenException } from "@nestjs/common";
 import { Database, one } from "../core";
 import { z } from "zod";
 import { flow } from "./automation.dto";
@@ -36,17 +36,56 @@ select category,$2,$3,$4,$5,$6 from services where category=$1 and
       [day],
     );
   }
-  decide(id: number, actor: number, approve: boolean) {
+  decide(id: number, actor: number, approve: boolean, comment: string) {
     return this.db.transaction(async (db) => {
-      const result = await one<{ id: number }>(
+      await one(
         db,
-        "update tickets set updated=clock_timestamp(),approval=$2,status=case when $3 then 'working' else 'closed' end,resolved_at=case when not $3 then now() end where id=$1 and approval='pending' returning id",
-        [id, approve ? "approved" : "rejected", approve],
+        "select id from tickets where id=$1 and approval='pending' for update",
+        [id],
       );
+      const steps = await db.query(
+        "select id,stage,staff_matches($2,selector) allowed from signoffs where ticket=$1 and decided is null order by stage,id",
+        [id, actor],
+      );
+      if (steps.rows.length) {
+        const step = steps.rows.find(
+          (s) => s.stage === steps.rows[0].stage && s.allowed,
+        );
+        if (!step) throw new ForbiddenException();
+        await db.query(
+          "update signoffs set actor=$2,approved=$3,comment=$4,decided=now() where id=$1",
+          [step.id, actor, approve, comment],
+        );
+        if (!approve)
+          await db.query(
+            "update signoffs set decided=now() where ticket=$1 and decided is null",
+            [id],
+          );
+      }
       await db.query(
         "insert into messages(ticket,author,internal,body) values($1,$2,true,$3)",
-        [id, actor, approve ? "درخواست تأیید شد" : "درخواست رد شد"],
+        [
+          id,
+          actor,
+          (approve ? "درخواست تأیید شد" : "درخواست رد شد") +
+            (comment ? " · " + comment : ""),
+        ],
       );
+      if (approve && steps.rows.length > 1) {
+        await db.query("select alert_approvers($1)", [id]);
+        await db.query("update tickets set updated=now() where id=$1", [id]);
+        return { id };
+      }
+      const result = await one(
+        db,
+        `with ended as (delete from pauses where ticket=$1 returning started),
+      offset_time as (select coalesce(now()-(select started from ended),interval '0') elapsed)
+      update tickets set updated=clock_timestamp(),approval=$2,status=case when $3 then 'working' else 'closed' end,
+      due=due+elapsed,next_due=next_due+elapsed,resolve_due=resolve_due+elapsed,resolved_at=case when not $3 then now() end
+      from offset_time where id=$1 returning id`,
+        [id, approve ? "approved" : "rejected", approve],
+      );
+      await db.query("select run_engine($1,'approval')", [id]);
       return result;
     });
   }
@@ -54,7 +93,7 @@ select category,$2,$3,$4,$5,$6 from services where category=$1 and
     await this.db.query(`with due as (
       select t.id,t.agent,d.deadline from tickets t
       cross join lateral (select least(case when t.answered is null then t.due end,t.next_due,t.resolve_due) deadline) d
-      where t.status not in ('resolved','closed') and d.deadline<now()
+      where t.status not in ('resolved','closed') and not exists(select from pauses where ticket=t.id) and d.deadline<now()
       and not exists(select from missed_deadlines m where m.ticket=t.id and m.deadline=d.deadline)
       order by d.deadline,t.id limit 250 for update of t skip locked
     ),claimed as (
@@ -84,7 +123,7 @@ select category,$2,$3,$4,$5,$6 from services where category=$1 and
   async escalate() {
     return (
       await this.db.query(`with ready as (
-select id from tickets where supervisor is not null and escalated is null and status not in ('resolved','closed')
+select id from tickets where supervisor is not null and escalated is null and not exists(select from pauses where ticket=tickets.id) and status not in ('resolved','closed')
 and least(case when answered is null then due end,next_due,resolve_due)<now()
 order by least(case when answered is null then due end,next_due,resolve_due),id limit 250 for update skip locked)
 update tickets t set agent=supervisor,priority='urgent',updated=clock_timestamp(),escalated=clock_timestamp() from ready where t.id=ready.id`)

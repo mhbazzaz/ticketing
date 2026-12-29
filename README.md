@@ -106,3 +106,9 @@ The intake form ranks up to five suggestions. The reply picker uses the customer
 ## Customer home
 
 Customers start on **خانه پشتیبانی** with knowledge search, recent tickets, announcements, downloads and links to completed tickets for feedback. The inbox remains in navigation. Administrators can use **مدیریت پرتال** to select home sections, configure branding, publish date-limited announcements, share files, choose a complaint tag or purchase service, and register support contracts.
+
+## Advanced rules
+
+Under **گردش کار**, use **مهارت‌های کارشناسان** and **قوانین پیشرفته**. Service skills help prioritize qualified team members. Conditions combine with AND. Lower rule numbers run first, then older IDs. A matching rule can stop later rules for the same event. A fixed assignee, round robin, least open or skill-based assignment can be combined with priority, status, tags, field changes, notifications, watchers, a task, an initial reply, escalation or approval steps.
+
+An approval selector can name a staff member, team or base role. A matching approver decides one step at a time. Parallel steps can be decided in any order. Rejection ends the process. Comments are stored as private timeline messages.

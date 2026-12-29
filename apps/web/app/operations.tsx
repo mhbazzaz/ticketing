@@ -1,3 +1,4 @@
+import { Rules } from "./engine";
 import { Confirm } from "./modal";
 import { JalaliDate } from "./jalali-date";
 import { formatJalali } from "./jalali";
@@ -171,6 +172,7 @@ export function Automation({
           />
         </div>
       ))}
+      <Rules {...{ people, categories, run }} />
     </section>
   );
 }

@@ -50,3 +50,7 @@ Public pages render Markdown with raw HTML disabled. Article images have separat
 ## Portal checks
 
 The API tests cover company-specific announcements and downloads, complaint tagging, service eligibility and two simultaneous requests for the last quota unit. Browser coverage includes the customer home on a phone viewport and the disabled intake action without coverage. A home section toggle changes presentation, not record authorization.
+
+## Advanced rules
+
+Integration cases verify round robin, least-open assignment, ordering, stop processing, approval ordering, comment privacy and staff rights. Existing basic flows remain the first stage. Generic webhook actions, online staffing schedules and tag-specific skills are outstanding. Viewer presence records the last ticket viewed and does not indicate availability for assignment.

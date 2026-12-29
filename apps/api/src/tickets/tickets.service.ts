@@ -117,11 +117,16 @@ export class Tickets {
       internal: false,
     });
 
+    if (!provider)
+      await db.query("select run_engine($1,'created')", [ticket.id]);
+    if (input.channel === "chat")
+      await db.query("select run_engine($1,'chat')", [ticket.id]);
     return ticket;
   }
   async follow(db: Connection, owner: number, key: number, body: string) {
     await this.repo.append(db, key, owner, { body, internal: false });
     await this.repo.onReply(db, key, true);
+    await db.query("select run_engine($1,'reply')", [key]);
   }
   async reply(u: User, key: number, data: unknown) {
     this.authorize(u);
@@ -146,6 +151,7 @@ export class Tickets {
         await this.repo.onReply(db, key, u.role === "customer");
         if (u.role !== "customer") await this.repo.enqueue(db, key, m.body);
       }
+      await db.query("select run_engine($1,'reply')", [key]);
       return { id: key };
     });
   }
@@ -191,6 +197,11 @@ export class Tickets {
             )
             .join(" / "),
       });
+      await db.query("select run_engine($1,'updated')", [key]);
+      if (t.agent !== old.agent)
+        await db.query("select run_engine($1,'assigned')", [key]);
+      if (t.status !== old.status)
+        await db.query("select run_engine($1,'status')", [key]);
       return { id: key };
     });
   }

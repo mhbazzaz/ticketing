@@ -2131,3 +2131,19 @@ html[data-theme="dark"] textarea::placeholder {
 .logo img {
   object-fit: contain;
 }
+.workflow details .row,
+.thread header .line:has(input) {
+  flex-wrap: wrap;
+}
+.workflow details .field-grid label {
+  min-width: 0;
+}
+.workflow details .field-grid :is(input, select) {
+  width: 100%;
+  min-height: 44px;
+}
+@media (max-width: 540px) {
+  .workflow details .field-grid {
+    grid-template-columns: 1fr;
+  }
+}

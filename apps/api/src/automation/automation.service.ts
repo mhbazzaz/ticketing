@@ -46,7 +46,8 @@ export class AutomationService {
   }
   decide(u: User, id: number, data: unknown) {
     permit(u, "approve");
-    return this.repo.decide(id, u.id, parse(dto.decision, data).approve);
+    const d = parse(dto.decision, data);
+    return this.repo.decide(id, u.id, d.approve, d.comment);
   }
   async check(u: User) {
     staff(u, true);

@@ -300,6 +300,9 @@ test("inbound duplicates and note visibility in outbox", async () => {
     return r.json();
   };
   await request("guest", "hooks/email", msg, 401);
+  msg.autoSubmitted = "auto-replied";
+  assert.equal((await receive()).ignored, true);
+  delete msg.autoSubmitted;
   const [a, b] = await Promise.all([receive(), receive()]);
   assert.equal(a.ticket, b.ticket);
   const path = "tickets/" + a.ticket + "/messages";
@@ -1014,4 +1017,84 @@ test("portal audiences, complaint tags and one remaining contract slot", async (
       contracts: false,
     });
   }
+});
+test("ordered automation routes by team, stops and enforces sequential approvals", async () => {
+  const admin = await request("admin", "me");
+  await request("admin", "agents/" + agent.id + "/access", {
+    permissions: ["tickets", "approve"],
+  });
+  const category = prefix + "engine";
+  await request("admin", "services", { category, description: "test" });
+  const team = await request("admin", "organization/teams", {
+    name: category,
+    lead: agent.id,
+    shift: null,
+    members: [admin.id],
+  });
+  const payload = {
+    name: "routing",
+    category,
+    event: "created",
+    position: 1,
+    enabled: true,
+    stop: true,
+    conditions: { priority: "high" },
+    actions: {
+      team: team.id,
+      strategy: "round_robin",
+      priority: "urgent",
+      approvers: ["user:" + agent.id, "role:admin"],
+      pause: true,
+    },
+  };
+  const rule = await request("admin", "engine", payload);
+  await request("admin", "engine", {
+    ...payload,
+    position: 2,
+    conditions: {},
+    actions: { priority: "low" },
+  });
+  const create = () =>
+    request("tester", "tickets", {
+      category,
+      subject: "check",
+      body: "test",
+      priority: "high",
+    });
+  const first = await create(),
+    second = await create();
+  const path = "tickets/" + first.id;
+  const a = (await request("admin", path)).ticket,
+    b = (await request("admin", "tickets/" + second.id)).ticket;
+  assert.notEqual(a.agent, b.agent);
+  assert.equal(a.priority, "urgent");
+  assert.equal(a.approval, "pending");
+  const target = "automation/decision/" + first.id;
+  await request("admin", target, { approve: true }, 403);
+  await request("agent", target, { approve: true, comment: "phase one" });
+  assert.equal((await request("admin", path)).ticket.approval, "pending");
+  await request("admin", target, { approve: true, comment: "phase two" });
+  assert.equal((await request("admin", path)).ticket.approval, "approved");
+  assert.ok(
+    !(await request("tester", path)).messages.some((m) =>
+      m.body.includes("phase"),
+    ),
+  );
+  await request("admin", "engine/" + rule.id + "/enabled", { enabled: false });
+  await request("admin", "engine", {
+    ...payload,
+    position: 0,
+    actions: { team: team.id, strategy: "least_open" },
+  });
+  const loads = (
+    await db.query(
+      "select u.id from users u left join tickets t on t.agent=u.id and t.status not in ('resolved','closed') where u.id=any($1) group by u.id order by count(t.id),u.id",
+      [[admin.id, agent.id]],
+    )
+  ).rows;
+  const third = await create();
+  assert.equal(
+    (await request("admin", "tickets/" + third.id)).ticket.agent,
+    loads[0].id,
+  );
 });

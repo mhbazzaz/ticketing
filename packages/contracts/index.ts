@@ -205,3 +205,26 @@ export type PortalHome = {
     ends: string;
   }[];
 };
+export type EngineRule = Named & {
+  position: number;
+  event: string;
+  category: string | null;
+  enabled: boolean;
+  stop: boolean;
+  conditions: Record<string, unknown>;
+  actions: Record<string, unknown>;
+};
+export type EngineConfig = {
+  rules: EngineRule[];
+  skills: { person: number; category: string }[];
+};
+export type ApprovalStep = {
+  id: number;
+  stage: number;
+  selector: string;
+  actor: number | null;
+  approved: boolean | null;
+  comment: string;
+  decided: string | null;
+  eligible: boolean;
+};
