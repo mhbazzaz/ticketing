@@ -4,7 +4,7 @@ A Persian, right-to-left support desk built with NestJS, Drizzle ORM, PostgreSQL
 
 ![Agent inbox](docs/desktop.png)
 
-[Mobile ticket](docs/mobile.png) · [Reference and feature coverage](docs/coverage.md)
+[Mobile ticket](docs/mobile.png) · [Reference and feature coverage](docs/coverage.md) · [Documentation](docs/rasa-desk/README.md)
 
 ## Start the complete local stack
 
