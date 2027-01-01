@@ -110,11 +110,14 @@ function Panel({ w, seconds }: { w: Widget; seconds: number }) {
     <>
       <strong>{heading(w)}</strong>
       {error ? (
-        "خطا در دریافت گزارش"
+        <p className="empty">خطا در دریافت گزارش</p>
       ) : isLoading ? (
-        "در حال دریافت…"
+        <p className="empty">در حال دریافت…</p>
       ) : !rows.length ? (
-        "داده‌ای یافت نشد"
+        <div className="note-empty">
+          <p>داده‌ای یافت نشد</p>
+          <small>بازه یا خدمت را عوض کنید و دوباره اجرا کنید.</small>
+        </div>
       ) : (
         <>
           {w.chart === "line" && (
@@ -256,23 +259,28 @@ export function Boards({
     </div>
   );
   return (
-    <section className="stack breakdown">
+    <section className="stack breakdown boards">
       <h2>گزارش‌ها و داشبوردهای شخصی</h2>
-      <div className="row">
-        <select
-          aria-label="داشبورد"
-          value={b.id ?? ""}
-          onChange={(e) =>
-            set(data?.boards.find((x) => x.id === +e.target.value) ?? initial)
-          }
-        >
-          <option value="">داشبورد تازه</option>
-          {data?.boards.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
+      <p className="section-lead">
+        داشبورد را انتخاب کنید، گزارش اضافه کنید و در پایان ذخیره کنید.
+      </p>
+      <div className="board-toolbar">
+        <label>
+          داشبورد
+          <select
+            value={b.id ?? ""}
+            onChange={(e) =>
+              set(data?.boards.find((x) => x.id === +e.target.value) ?? initial)
+            }
+          >
+            <option value="">داشبورد تازه</option>
+            {data?.boards.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <label>
           تازه‌سازی (ثانیه)
           <select value={seconds} onChange={(e) => refresh(+e.target.value)}>
@@ -284,6 +292,7 @@ export function Boards({
           </select>
         </label>
         <button
+          type="button"
           onClick={() => {
             show(true);
             ref.current?.showModal();
@@ -304,7 +313,7 @@ export function Boards({
           <details>
             <summary>افزودن گزارش</summary>
             <form
-              className="row"
+              className="stack"
               onSubmit={(e) => {
                 e.preventDefault();
                 const d = values(e.currentTarget);
@@ -324,60 +333,78 @@ export function Boards({
                 ]);
               }}
             >
-              <label>
-                داده
-                <select value={dataset} onChange={(e) => pick(e.target.value)}>
-                  {options(Object.keys(dims))}
-                </select>
-              </label>
-              <label>
-                گروه<select name="dimension">{options(dims[dataset])}</select>
-              </label>
-              <label>
-                گروه دوم
-                <select name="extra">
-                  <option value="">ندارد</option>
-                  {options(dims[dataset])}
-                </select>
-              </label>
-              <label>
-                سنجه
-                <select name="metric">
-                  {options(["count", ...metrics[dataset]])}
-                </select>
-              </label>
-              <label>
-                نمودار
-                <select name="chart">
-                  {options(["bar", "line", "table", "kpi"])}
-                </select>
-              </label>
-              <label>
-                خدمت
-                <select name="service">
-                  <option value="">همه</option>
-                  {categories.map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </select>
-              </label>
-              <JalaliDate name="start" label="از" />
-              <JalaliDate name="end" label="تا" />
-              <button disabled={b.widgets.length >= 16}>افزودن</button>
+              <div className="field-grid">
+                <label>
+                  داده
+                  <select
+                    value={dataset}
+                    onChange={(e) => pick(e.target.value)}
+                  >
+                    {options(Object.keys(dims))}
+                  </select>
+                </label>
+                <label>
+                  گروه
+                  <select name="dimension">{options(dims[dataset])}</select>
+                </label>
+                <label>
+                  گروه دوم
+                  <select name="extra">
+                    <option value="">ندارد</option>
+                    {options(dims[dataset])}
+                  </select>
+                </label>
+                <label>
+                  سنجه
+                  <select name="metric">
+                    {options(["count", ...metrics[dataset]])}
+                  </select>
+                </label>
+                <label>
+                  نمودار
+                  <select name="chart">
+                    {options(["bar", "line", "table", "kpi"])}
+                  </select>
+                </label>
+                <label>
+                  خدمت
+                  <select name="service">
+                    <option value="">همه</option>
+                    {categories.map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  از
+                  <JalaliDate name="start" label="از تاریخ" />
+                </label>
+                <label>
+                  تا
+                  <JalaliDate name="end" label="تا تاریخ" />
+                </label>
+              </div>
+              <div className="row board-range">
+                <button disabled={b.widgets.length >= 16}>افزودن</button>
+              </div>
             </form>
-            <div className="row">
-              {presets.map((w) => (
-                <button
-                  key={heading(w)}
-                  disabled={b.widgets.length >= 16}
-                  onClick={() => widgets([...b.widgets, w])}
-                >
-                  {heading(w)}
-                </button>
-              ))}
+            <div className="preset-list">
+              <small>گزارش‌های آماده</small>
+              <div className="row">
+                {presets.map((w) => (
+                  <button
+                    key={heading(w)}
+                    type="button"
+                    disabled={b.widgets.length >= 16}
+                    onClick={() => widgets([...b.widgets, w])}
+                  >
+                    {heading(w)}
+                  </button>
+                ))}
+              </div>
             </div>
           </details>
-          <div className="row">
+          <div className="board-save">
             <label>
               نام
               <input
@@ -421,7 +448,7 @@ export function Boards({
                       ))}
                   </select>
                 </label>
-                <label>
+                <label className="check">
                   <input
                     type="checkbox"
                     checked={b.editable}

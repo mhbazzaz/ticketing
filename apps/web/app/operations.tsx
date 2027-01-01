@@ -14,6 +14,7 @@ import {
   priorities,
   Options,
   status,
+  Pager,
 } from "./common";
 import type { User } from "@desk/contracts";
 type Flow = {
@@ -277,13 +278,29 @@ export function Deliveries({ run }: { run: Run }) {
 }
 export function Report() {
   const [query, set] = useState("group=day");
+  const [page, setPage] = useState(1);
+  const size = 10;
   const {
-    data = [],
+    data,
     error,
     isLoading,
-  } = useSWR<Record<string, string>[]>("reports?" + query, (k: string) =>
-    api<Record<string, string>[]>(k),
+  } = useSWR<{
+    rows: Record<string, string>[];
+    total: number;
+    page: number;
+    size: number;
+  }>(
+    "reports?" + query + "&page=" + page + "&size=" + size,
+    (k: string) =>
+      api<{
+        rows: Record<string, string>[];
+        total: number;
+        page: number;
+        size: number;
+      }>(k),
   );
+  const rows = data?.rows ?? [];
+  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / size));
   return (
     <>
       <h2>گزارش بر اساس تاریخ ثبت</h2>
@@ -291,6 +308,7 @@ export function Report() {
         className="row report"
         onSubmit={(e) => {
           e.preventDefault();
+          setPage(1);
           set(
             new URLSearchParams(
               Object.entries(values(e.currentTarget)).filter(([, v]) => !!v),
@@ -331,9 +349,10 @@ export function Report() {
         <p role="alert">گزارش دریافت نشد. تاریخ شروع و پایان را بررسی کنید.</p>
       ) : isLoading ? (
         <p>در حال دریافت گزارش…</p>
-      ) : !data.length ? (
+      ) : !rows.length ? (
         <p>تیکتی در این بازه ثبت نشده است</p>
       ) : (
+        <>
         <div className="table">
           <table aria-label="گزارش تیکت‌ها">
             <thead>
@@ -352,7 +371,7 @@ export function Report() {
               </tr>
             </thead>
             <tbody>
-              {data.map((r) => (
+              {rows.map((r) => (
                 <tr key={r.label}>
                   <td>
                     {channels[r.label] ||
@@ -377,6 +396,13 @@ export function Report() {
             </tbody>
           </table>
         </div>
+        <Pager
+          page={page}
+          pages={pages}
+          onPage={setPage}
+          label="صفحه‌بندی گزارش تاریخ ثبت"
+        />
+        </>
       )}
     </>
   );

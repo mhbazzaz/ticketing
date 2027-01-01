@@ -4,14 +4,7 @@ import type { Organization, Tag, IntakeField, Named } from "@desk/contracts";
 import { api, fa } from "./common";
 import { Confirm } from "./modal";
 import type { Props } from "./thread";
-import {
-  Tags,
-  CalendarDays,
-  Building2,
-  Users,
-  ListChecks,
-  Network,
-} from "lucide-react";
+import { AdminPanel, AdminShell } from "./admin-shell";
 
 const days = [
   "یکشنبه",
@@ -37,6 +30,7 @@ export function Structure({ people, categories, run }: Props) {
   const [edit, setEdit] = useState<Tag>();
   const [type, setType] = useState("text");
   const [saved, setSaved] = useState("");
+  const [tab, setTab] = useState("tags");
   if (!data)
     return (
       <p className="empty">
@@ -99,36 +93,56 @@ export function Structure({ people, categories, run }: Props) {
     </form>
   );
   return (
-    <section className="workspace stack settings structure">
-      <details open>
-        <summary>
-          <Tags />
-          برچسب‌ها <small>{fa(tags.length)}</small>
-        </summary>
-        {tags.map((t) => (
-          <div className="row" key={t.id}>
-            <span className="tag">
-              <i style={{ background: t.color }} />
-              {t.name}
-            </span>
-            <button onClick={() => setEdit(t)}>ویرایش</button>
-            <Confirm
-              title="حذف برچسب"
-              description="برچسب از همه تیکت‌ها حذف می‌شود."
-              action="حذف"
-              onConfirm={() =>
-                run(async () => {
-                  await api("tags/" + t.id, undefined, "DELETE");
-                  setEdit(undefined);
-                  await refresh("tags");
-                  await refresh(
-                    (k) => typeof k === "string" && k.startsWith("tickets/"),
-                  );
-                })
-              }
-            />
+    <AdminShell
+      lead="برچسب، فیلد درخواست، شرکت، شیفت و تیم را جداگانه مدیریت کنید."
+      sections={[
+        { id: "tags", label: "برچسب‌ها", count: fa(tags.length) },
+        { id: "fields", label: "فیلدهای درخواست", count: fa(fields.length) },
+        { id: "companies", label: "شرکت‌ها", count: fa(data.companies.length) },
+        { id: "shifts", label: "شیفت‌های کاری", count: fa(data.shifts.length) },
+        { id: "teams", label: "تیم‌ها", count: fa(data.teams.length) },
+        { id: "routes", label: "تیم و شیفت خدمات" },
+      ]}
+      current={tab}
+      onChange={setTab}
+    >
+      <AdminPanel
+        id="tags"
+        current={tab}
+        title="برچسب‌ها"
+        lead="برچسب روی تیکت دیده می‌شود. رنگ را کنار نام انتخاب کنید."
+      >
+        {!tags.length ? (
+          <div className="note-empty">
+            <p>برچسبی نیست</p>
+            <small>اولین برچسب را از فرم پایین بسازید.</small>
           </div>
-        ))}
+        ) : (
+          tags.map((t) => (
+            <div className="row admin-record" key={t.id}>
+              <span className="tag">
+                <i style={{ background: t.color }} />
+                {t.name}
+              </span>
+              <button onClick={() => setEdit(t)}>ویرایش</button>
+              <Confirm
+                title="حذف برچسب"
+                description="برچسب از همه تیکت‌ها حذف می‌شود."
+                action="حذف"
+                onConfirm={() =>
+                  run(async () => {
+                    await api("tags/" + t.id, undefined, "DELETE");
+                    setEdit(undefined);
+                    await refresh("tags");
+                    await refresh(
+                      (k) => typeof k === "string" && k.startsWith("tickets/"),
+                    );
+                  })
+                }
+              />
+            </div>
+          ))
+        )}
         {form(
           "tags",
           <div key={edit?.id ?? 0} className="row">
@@ -157,17 +171,27 @@ export function Structure({ people, categories, run }: Props) {
           </div>,
           (d) => ({ ...Object.fromEntries(d), id: edit?.id }),
         )}
-      </details>
-      <details>
-        <summary>
-          <ListChecks />
-          فیلدهای درخواست <small>{fa(fields.length)}</small>
-        </summary>
-        {fields.map((f) => (
-          <p key={f.category + f.id}>
-            {f.category} · {f.name} {f.staff_only ? "· داخلی" : ""}
-          </p>
-        ))}
+      </AdminPanel>
+      <AdminPanel
+        id="fields"
+        current={tab}
+        title="فیلدهای درخواست"
+        lead="فیلد تازه به فرم خدمت اضافه می‌شود. شرط نمایش را فقط در صورت نیاز پر کنید."
+      >
+        {!fields.length ? (
+          <div className="note-empty">
+            <p>فیلدی تعریف نشده</p>
+            <small>خدمت را انتخاب کنید و اولین فیلد را بسازید.</small>
+          </div>
+        ) : (
+          <div className="record-list">
+            {fields.map((f) => (
+              <p key={f.category + f.id}>
+                {f.category} · {f.name} {f.staff_only ? "· داخلی" : ""}
+              </p>
+            ))}
+          </div>
+        )}
         {form(
           "fields",
           <>
@@ -200,10 +224,10 @@ export function Structure({ people, categories, run }: Props) {
             )}
             <label>
               مقدار پیش‌فرض
-              <input
-                name="preset"
-                placeholder="چندانتخابی به صورت آرایه JSON"
-              />
+              <input name="preset" />
+              <small>
+                برای چندانتخابی، مقدار را به شکل ["گزینه"] بنویسید.
+              </small>
             </label>
             <div className="row">
               <label>
@@ -284,13 +308,25 @@ export function Structure({ people, categories, run }: Props) {
               .filter(Boolean),
           }),
         )}
-      </details>
-      <details>
-        <summary>
-          <Building2 />
-          شرکت‌ها <small>{fa(data.companies.length)}</small>
-        </summary>
-        <p>{data.companies.map((c) => c.name).join("، ")}</p>
+      </AdminPanel>
+      <AdminPanel
+        id="companies"
+        current={tab}
+        title="شرکت‌ها"
+        lead="شرکت تازه بسازید یا مشتری را به شرکت دیگری منتقل کنید."
+      >
+        {!data.companies.length ? (
+          <div className="note-empty">
+            <p>شرکتی ثبت نشده</p>
+            <small>نام شرکت را در فرم پایین وارد کنید.</small>
+          </div>
+        ) : (
+          <div className="record-list">
+            {data.companies.map((c) => (
+              <p key={c.id}>{c.name}</p>
+            ))}
+          </div>
+        )}
         {form("companies", name, (d) => Object.fromEntries(d))}
         {!!data.customers.length &&
           form(
@@ -317,20 +353,30 @@ export function Structure({ people, categories, run }: Props) {
               company: Number(d.get("company")),
             }),
           )}
-      </details>
-      <details>
-        <summary>
-          <CalendarDays />
-          شیفت‌های کاری <small>{fa(data.shifts.length)}</small>
-        </summary>
-        {data.shifts.map((s) => (
-          <p key={s.id}>
-            {s.name} · {s.zone} ·{" "}
-            {Object.entries(s.week)
-              .map(([k, v]) => days[+k] + " " + faTime(v))
-              .join("، ")}
-          </p>
-        ))}
+      </AdminPanel>
+      <AdminPanel
+        id="shifts"
+        current={tab}
+        title="شیفت‌های کاری"
+        lead="برای تغییر شیفت، نام همان شیفت را وارد کنید. حداقل یک روز کاری لازم است."
+      >
+        {!data.shifts.length ? (
+          <div className="note-empty">
+            <p>شیفتی ثبت نشده</p>
+            <small>روزها و ساعت کار را در فرم پایین مشخص کنید.</small>
+          </div>
+        ) : (
+          <div className="record-list">
+            {data.shifts.map((s) => (
+              <p key={s.id}>
+                {s.name} · {s.zone} ·{" "}
+                {Object.entries(s.week)
+                  .map(([k, v]) => days[+k] + " " + faTime(v))
+                  .join("، ")}
+              </p>
+            ))}
+          </div>
+        )}
         {form(
           "shifts",
           <>
@@ -387,21 +433,31 @@ export function Structure({ people, categories, run }: Props) {
             ),
           }),
         )}
-      </details>
-      <details>
-        <summary>
-          <Users />
-          تیم‌ها <small>{fa(data.teams.length)}</small>
-        </summary>
-        {data.teams.map((t) => (
-          <p key={t.id}>
-            {t.name} ·{" "}
-            {people
-              .filter((p) => t.members.includes(p.id))
-              .map((p) => p.name)
-              .join("، ")}
-          </p>
-        ))}
+      </AdminPanel>
+      <AdminPanel
+        id="teams"
+        current={tab}
+        title="تیم‌ها"
+        lead="ذخیره با نام موجود، اعضا و تنظیمات آن تیم را جایگزین می‌کند."
+      >
+        {!data.teams.length ? (
+          <div className="note-empty">
+            <p>تیمی ثبت نشده</p>
+            <small>اعضا را انتخاب کنید و تیم را ذخیره کنید.</small>
+          </div>
+        ) : (
+          <div className="record-list">
+            {data.teams.map((t) => (
+              <p key={t.id}>
+                {t.name} ·{" "}
+                {people
+                  .filter((p) => t.members.includes(p.id))
+                  .map((p) => p.name)
+                  .join("، ")}
+              </p>
+            ))}
+          </div>
+        )}
         {form(
           "teams",
           <>
@@ -419,12 +475,14 @@ export function Structure({ people, categories, run }: Props) {
                 </select>
               </label>
             </div>
-            {people.map((p) => (
-              <label className="check" key={p.id}>
-                <input type="checkbox" name="member" value={p.id} />
-                {p.name}
-              </label>
-            ))}
+            <div className="member-grid">
+              {people.map((p) => (
+                <label className="check" key={p.id}>
+                  <input type="checkbox" name="member" value={p.id} />
+                  {p.name}
+                </label>
+              ))}
+            </div>
           </>,
           (d) => ({
             name: d.get("name"),
@@ -433,19 +491,29 @@ export function Structure({ people, categories, run }: Props) {
             members: d.getAll("member").map(Number),
           }),
         )}
-      </details>
-      <details>
-        <summary>
-          <Network />
-          تیم و شیفت خدمات
-        </summary>
-        {data.routes.map((r) => (
-          <p key={r.category}>
-            {r.category} ·{" "}
-            {data.teams.find((t) => t.id === r.team)?.name || "بدون تیم"} ·{" "}
-            {data.shifts.find((s) => s.id === r.shift)?.name || "پیش‌فرض"}
-          </p>
-        ))}
+      </AdminPanel>
+      <AdminPanel
+        id="routes"
+        current={tab}
+        title="تیم و شیفت خدمات"
+        lead="اولویت محاسبه مهلت با شیفت خدمت، سپس تیم و در آخر تقویم پیش‌فرض است."
+      >
+        {!data.routes.length ? (
+          <div className="note-empty">
+            <p>مسیری ثبت نشده</p>
+            <small>برای هر خدمت تیم و شیفت را مشخص کنید.</small>
+          </div>
+        ) : (
+          <div className="record-list">
+            {data.routes.map((r) => (
+              <p key={r.category}>
+                {r.category} ·{" "}
+                {data.teams.find((t) => t.id === r.team)?.name || "بدون تیم"} ·{" "}
+                {data.shifts.find((s) => s.id === r.shift)?.name || "پیش‌فرض"}
+              </p>
+            ))}
+          </div>
+        )}
         {form(
           "routes",
           <>
@@ -471,8 +539,8 @@ export function Structure({ people, categories, run }: Props) {
             shift: Number(d.get("shift")) || null,
           }),
         )}
-      </details>
-    </section>
+      </AdminPanel>
+    </AdminShell>
   );
 }
 function faTime(pair: string[]) {

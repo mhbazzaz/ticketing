@@ -31,19 +31,34 @@ from totals`)
       priority: "priority",
       status: "status",
     }[f.group];
-    return (
-      await this.orm.execute(
-        bindSql(
-          `select ${group} label,count(*)::int total,
+    const grouped = `select ${group} label,count(*)::int total,
 count(*) filter(where status in ('resolved','closed'))::int finished,
 round(avg(extract(epoch from (answered-t.created))/60),1) response_minutes,
 round(avg(extract(epoch from (resolved_at-t.created))/60),1) resolution_minutes,
 count(*) filter(where coalesce(answered,now())>due or missed_replies>0 or next_due<now() or coalesce(resolved_at,now())>resolve_due)::int late,
 round(avg(score),2) satisfaction
-from tickets t left join users u on u.id=t.agent ${f.group === "tag" ? "left join ticket_tags tt on tt.ticket=t.id left join tags g on g.id=tt.tag" : ""} where (not (select restricted_agent($3)) or visible_ticket($3,t.id)) and ($1::date is null or t.created>=($1::date::timestamp at time zone 'Asia/Tehran')) and ($2::date is null or t.created<(($2::date+1)::timestamp at time zone 'Asia/Tehran')) group by 1 order by 1`,
-          [f.from, f.to, uid],
+from tickets t left join users u on u.id=t.agent ${f.group === "tag" ? "left join ticket_tags tt on tt.ticket=t.id left join tags g on g.id=tt.tag" : ""} where (not (select restricted_agent($3)) or visible_ticket($3,t.id)) and ($1::date is null or t.created>=($1::date::timestamp at time zone 'Asia/Tehran')) and ($2::date is null or t.created<(($2::date+1)::timestamp at time zone 'Asia/Tehran')) group by 1`;
+    const args = [f.from, f.to, uid];
+    if (!f.page)
+      return (
+        await this.orm.execute(bindSql(grouped + " order by 1", args))
+      ).rows;
+    const size = f.size ?? 10;
+    const total = Number(
+      (
+        await this.orm.execute(
+          bindSql(`select count(*)::int total from (${grouped}) s`, args),
+        )
+      ).rows[0].total,
+    );
+    const rows = (
+      await this.orm.execute(
+        bindSql(
+          `select * from (${grouped}) s order by 1 limit $4 offset $5`,
+          [...args, size, (f.page - 1) * size],
         ),
       )
     ).rows;
+    return { rows, total, page: f.page, size };
   }
 }

@@ -40,6 +40,8 @@ export type Props = {
   services: Service[];
   me: User;
   people: User[];
+  peopleLoading?: boolean;
+  servicesLoading?: boolean;
   run: Run;
   refresh: () => Promise<unknown>;
 };

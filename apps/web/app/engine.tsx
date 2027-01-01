@@ -152,27 +152,37 @@ export function Rules({
       </details>
       <details>
         <summary>قوانین پیشرفته · {fa(data?.rules.length ?? 0)}</summary>
-        {data?.rules.map((r) => (
-          <div className="row" key={r.id}>
-            <b>
-              {fa(r.position)} · {r.name}
-            </b>
-            <small>
-              {events[r.event]} · {r.category || "همه"}
-            </small>
-            <button
-              onClick={() => action(r.id + "/enabled", { enabled: !r.enabled })}
-            >
-              {r.enabled ? "توقف" : "فعال‌سازی"}
-            </button>
-            <Confirm
-              title="حذف قانون"
-              description={r.name}
-              action="حذف"
-              onConfirm={() => action(String(r.id))}
-            />
-          </div>
-        ))}
+        <div className="rule-list">
+          {data?.rules.map((r) => (
+            <article className="rule-card" key={r.id}>
+              <div>
+                <b>
+                  {fa(r.position)} · {r.name}
+                </b>
+                <small>
+                  {events[r.event]} · {r.category || "همه"} ·{" "}
+                  {r.enabled ? "فعال" : "متوقف"}
+                </small>
+              </div>
+              <div className="row">
+                <button
+                  type="button"
+                  onClick={() =>
+                    action(r.id + "/enabled", { enabled: !r.enabled })
+                  }
+                >
+                  {r.enabled ? "توقف" : "فعال‌سازی"}
+                </button>
+                <Confirm
+                  title="حذف قانون"
+                  description={r.name}
+                  action="حذف"
+                  onConfirm={() => action(String(r.id))}
+                />
+              </div>
+            </article>
+          ))}
+        </div>
         <form
           className="stack"
           onSubmit={(e) => {
@@ -208,131 +218,143 @@ export function Rules({
             });
           }}
         >
-          <div className="row">
-            <label>
-              نام قانون
-              <input required minLength={2} name="name" />
-            </label>
-            <label>
-              ترتیب
-              <input
-                type="number"
-                name="position"
-                min={0}
-                max={10000}
-                defaultValue={10}
-                required
-              />
-            </label>
-            <label>
-              رویداد
-              <select value={event} onChange={(e) => set(e.target.value)}>
-                <Options map={events} />
-              </select>
-            </label>
-          </div>
-          <div className="row">
-            <label className="check">
-              <input type="checkbox" name="enabled" defaultChecked />
-              فعال
-            </label>
-            <label className="check">
-              <input type="checkbox" name="stop" />
-              توقف بعد از اجرا
-            </label>
-          </div>
-          <h2>همه شرط‌های انتخابی</h2>
-          <div className="field-grid">
-            {field("service", "خدمت", services)}
-            {field("if_priority", "اولویت", priorities)}
-            {field("if_status", "وضعیت", status)}
-            {field("if_channel", "کانال", {
-              ...channels,
-              sms: "پیامک",
-              whatsapp: "واتس‌اپ",
-            })}
-            {field("if_company", "شرکت", opts(org?.companies))}
-            {field("if_team", "تیم", teams)}
-            {field("if_tag", "برچسب", opts(tags))}
-            {field("if_business", "زمان", {
-              true: "ساعت کاری",
-              false: "خارج از ساعت کاری",
-            })}
-            {field("if_type", "نوع مشتری", {
-              provider: "از کانال خارجی",
-              customer: "حساب داخلی",
-            })}
-            {field("if_field", "فیلد", ff)}
-            <label>
-              مقدار شرط
-              <input name="if_answer" />
-            </label>
-          </div>
-          <h2>اقدامات</h2>
-          <small>
-            برای روش ثابت، کارشناس و برای توزیع کار، تیم را تعیین کنید.
-          </small>
-          <div className="field-grid">
-            {field("do_strategy", "روش ارجاع", {
-              fixed: "ثابت",
-              round_robin: "نوبتی",
-              least_open: "کمترین بار کاری",
-              skill: "مهارت",
-            })}
-            {field("do_team", "تیم مقصد", teams)}
-            {field("do_agent", "کارشناس ثابت", persons)}
-            {field("do_status", "وضعیت جدید", status)}
-            {field("do_priority", "اولویت جدید", priorities)}
-            {field("do_tag", "افزودن برچسب", opts(tags))}
-            {field("do_notify", "اعلان به", persons)}
-            {field("do_notifyTeam", "اعلان به تیم", teams)}
-            {field("do_watcher", "دنبال‌کننده", persons)}
-            {field("do_escalate", "مسئول پیگیری", persons)}
-            {field("do_webhook", "وب‌هوک", opts(data?.hooks ?? []))}
-            {field("do_field", "تغییر فیلد", ff)}
-            <label>
-              مقدار جدید
-              <input name="do_answer" />
-            </label>
-            <label>
-              عنوان وظیفه
-              <input name="do_task" />
-            </label>
-            {field("do_person", "مسئول وظیفه", persons)}
-            <label>
-              مهلت به ساعت
-              <input type="number" min={1} name="do_hours" />
-            </label>
-            {["created", "chat"].includes(event) &&
-              field(
-                "do_macro",
-                "پاسخ اولیه",
-                Object.fromEntries(
-                  macros.filter((m) => m.active).map((m) => [m.id, m.title]),
-                ),
-              )}
-          </div>
-          <h2>مراحل تأیید</h2>
-          {Array.from({ length: count }, (_, i) => (
-            <div key={i}>{field("step", "مرحله " + fa(i + 1), approvers)}</div>
-          ))}
-          <div className="row">
-            <button
-              type="button"
-              disabled={count >= 20}
-              onClick={() => steps(count + 1)}
-            >
-              مرحله بعدی
-            </button>
-            <label className="check">
-              <input type="checkbox" name="parallel" />
-              تأیید موازی
-            </label>
-            <label className="check">
-              <input type="checkbox" name="pause" />
-              توقف مهلت تا تصمیم
-            </label>
-          </div>
+          <fieldset className="settings-group">
+            <legend>شناسه قانون</legend>
+            <div className="field-grid">
+              <label>
+                نام قانون
+                <input required minLength={2} name="name" />
+              </label>
+              <label>
+                ترتیب
+                <input
+                  type="number"
+                  name="position"
+                  min={0}
+                  max={10000}
+                  defaultValue={10}
+                  required
+                />
+              </label>
+              <label>
+                رویداد
+                <select value={event} onChange={(e) => set(e.target.value)}>
+                  <Options map={events} />
+                </select>
+              </label>
+            </div>
+            <div className="choice-grid">
+              <label className="check">
+                <input type="checkbox" name="enabled" defaultChecked />
+                فعال
+              </label>
+              <label className="check">
+                <input type="checkbox" name="stop" />
+                توقف بعد از اجرا
+              </label>
+            </div>
+          </fieldset>
+          <fieldset className="settings-group">
+            <legend>شرط‌ها</legend>
+            <p>فقط شرط‌هایی که پر شوند بررسی می‌شوند.</p>
+            <div className="field-grid">
+              {field("service", "خدمت", services)}
+              {field("if_priority", "اولویت", priorities)}
+              {field("if_status", "وضعیت", status)}
+              {field("if_channel", "کانال", {
+                ...channels,
+                sms: "پیامک",
+                whatsapp: "واتس‌اپ",
+              })}
+              {field("if_company", "شرکت", opts(org?.companies))}
+              {field("if_team", "تیم", teams)}
+              {field("if_tag", "برچسب", opts(tags))}
+              {field("if_business", "زمان", {
+                true: "ساعت کاری",
+                false: "خارج از ساعت کاری",
+              })}
+              {field("if_type", "نوع مشتری", {
+                provider: "از کانال خارجی",
+                customer: "حساب داخلی",
+              })}
+              {field("if_field", "فیلد", ff)}
+              <label>
+                مقدار شرط
+                <input name="if_answer" />
+              </label>
+            </div>
+          </fieldset>
+          <fieldset className="settings-group">
+            <legend>اقدامات</legend>
+            <p>برای روش ثابت، کارشناس و برای توزیع کار، تیم را تعیین کنید.</p>
+            <div className="field-grid">
+              {field("do_strategy", "روش ارجاع", {
+                fixed: "ثابت",
+                round_robin: "نوبتی",
+                least_open: "کمترین بار کاری",
+                skill: "مهارت",
+              })}
+              {field("do_team", "تیم مقصد", teams)}
+              {field("do_agent", "کارشناس ثابت", persons)}
+              {field("do_status", "وضعیت جدید", status)}
+              {field("do_priority", "اولویت جدید", priorities)}
+              {field("do_tag", "افزودن برچسب", opts(tags))}
+              {field("do_notify", "اعلان به", persons)}
+              {field("do_notifyTeam", "اعلان به تیم", teams)}
+              {field("do_watcher", "دنبال‌کننده", persons)}
+              {field("do_escalate", "مسئول پیگیری", persons)}
+              {field("do_webhook", "وب‌هوک", opts(data?.hooks ?? []))}
+              {field("do_field", "تغییر فیلد", ff)}
+              <label>
+                مقدار جدید
+                <input name="do_answer" />
+              </label>
+              <label>
+                عنوان وظیفه
+                <input name="do_task" />
+              </label>
+              {field("do_person", "مسئول وظیفه", persons)}
+              <label>
+                مهلت به ساعت
+                <input type="number" min={1} name="do_hours" />
+              </label>
+              {["created", "chat"].includes(event) &&
+                field(
+                  "do_macro",
+                  "پاسخ اولیه",
+                  Object.fromEntries(
+                    macros.filter((m) => m.active).map((m) => [m.id, m.title]),
+                  ),
+                )}
+            </div>
+          </fieldset>
+          <fieldset className="settings-group">
+            <legend>مراحل تأیید</legend>
+            <div className="field-grid">
+              {Array.from({ length: count }, (_, i) => (
+                <div key={i}>
+                  {field("step", "مرحله " + fa(i + 1), approvers)}
+                </div>
+              ))}
+            </div>
+            <div className="choice-grid">
+              <button
+                type="button"
+                disabled={count >= 20}
+                onClick={() => steps(count + 1)}
+              >
+                مرحله بعدی
+              </button>
+              <label className="check">
+                <input type="checkbox" name="parallel" />
+                تأیید موازی
+              </label>
+              <label className="check">
+                <input type="checkbox" name="pause" />
+                توقف مهلت تا تصمیم
+              </label>
+            </div>
+          </fieldset>
           <button className="primary">ثبت قانون پیشرفته</button>
         </form>
       </details>
@@ -357,12 +379,13 @@ export function Decision({
     return <small>در انتظار تصمیم تأییدکننده</small>;
   return (
     <div className="line">
-      <input
-        aria-label="توضیح تصمیم"
-        placeholder="توضیح تصمیم"
-        value={comment}
-        onChange={(e) => set(e.target.value)}
-      />
+      <label>
+        توضیح تصمیم
+        <input
+          value={comment}
+          onChange={(e) => set(e.target.value)}
+        />
+      </label>
       {[true, false].map((approve) => (
         <button
           key={String(approve)}

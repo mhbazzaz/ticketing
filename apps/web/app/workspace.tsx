@@ -22,10 +22,11 @@ import {
 import type { Service } from "@desk/contracts";
 import { Report } from "./operations";
 import useSWR, { useSWRConfig } from "swr";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Article, Rule } from "@desk/contracts";
-import { api, Avatar, Credentials, values, fa, status } from "./common";
+import { api, Avatar, Credentials, values, fa, status, Pager } from "./common";
 import type { Props } from "./thread";
+import type { User } from "@desk/contracts";
 export function Workspace({
   categories,
   services,
@@ -33,6 +34,8 @@ export function Workspace({
 
   me,
   people,
+  peopleLoading,
+  servicesLoading,
   run,
   message,
 }: Props & { page: number; message: string }) {
@@ -40,7 +43,7 @@ export function Workspace({
   const [editingGuide, setGuide] = useState<Article>(),
     [portal, setPortal] = useState(0),
     [section, setSection] = useState(0);
-  const { data: articles = [] } = useSWR<Article[]>(
+  const { data: articles = [], isLoading: articlesLoading } = useSWR<Article[]>(
     page === 1 ? "articles?manage=1" : null,
     (k: string) => api<Article[]>(k),
   );
@@ -49,6 +52,42 @@ export function Workspace({
     (k: string) => api<Rule[]>(k),
   );
   const [q, set] = useState("");
+  const [term, setTerm] = useState("");
+  const [role, setRole] = useState("");
+  const [dirPage, setDirPage] = useState(1);
+  const dirSize = 8;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const next = q.trim();
+      setTerm((prev) => {
+        if (prev !== next) setDirPage(1);
+        return next;
+      });
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [q]);
+  const directoryKey =
+    page === 2
+      ? "people?page=" +
+        dirPage +
+        "&size=" +
+        dirSize +
+        (term ? "&q=" + encodeURIComponent(term) : "") +
+        (role ? "&role=" + role : "")
+      : null;
+  const { data: directory, isLoading: directoryLoading } = useSWR<{
+    items: User[];
+    total: number;
+    page: number;
+    size: number;
+  }>(directoryKey, (k: string) =>
+    api<{
+      items: User[];
+      total: number;
+      page: number;
+      size: number;
+    }>(k),
+  );
   const admin = me.role === "admin";
   type Stats = {
     total: number;
@@ -77,7 +116,15 @@ export function Workspace({
   const maxLoad = Math.max(1, ...Object.values(stats?.workload ?? {}));
   const matches = (value: string) =>
     value.toLowerCase().includes(q.trim().toLowerCase());
-  const results = people.filter((p) => matches(p.name + " " + p.email));
+  const results = directory?.items ?? [];
+  const directoryTotal = directory?.total ?? 0;
+  const directoryPages = Math.max(1, Math.ceil(directoryTotal / dirSize));
+  const roles = [
+    ["", "همه"],
+    ["customer", "مشتری"],
+    ["agent", "کارشناس"],
+    ["admin", "مدیر"],
+  ] as const;
   const guides = articles.filter(
     (a) =>
       (!portal || a.portal === portal) &&
@@ -252,7 +299,14 @@ export function Workspace({
                                     k.startsWith("knowledge/reply/")),
                               );
                             await mutate(page === 2 ? "people" : path);
-                            if (page === 2) await mutate("people?scope=staff");
+                            if (page === 2) {
+                              await mutate("people?scope=staff");
+                              await mutate(
+                                (k) =>
+                                  typeof k === "string" &&
+                                  k.startsWith("people?page="),
+                              );
+                            }
                             if (page === 5) await mutate("services");
                           } finally {
                             setSaving(false);
@@ -386,29 +440,55 @@ export function Workspace({
                   aria-label="جستجو"
                   placeholder={
                     page === 1
-                      ? "جستجو در عنوان، دسته و متن مقاله…"
+                      ? "عنوان، دسته یا متن"
                       : page === 5
-                        ? "جستجو در نام یا توضیح خدمت…"
-                        : "جستجو با نام یا ایمیل…"
+                        ? "نام یا توضیح خدمت"
+                        : "نام یا ایمیل"
                   }
                   value={q}
                   onChange={(e) => set(e.target.value)}
                 />
                 <small>
-                  {fa(
-                    page === 1
-                      ? guides.length
-                      : page === 5
-                        ? listedServices.length
-                        : results.length,
-                  )}{" "}
+                  {(page === 1 && articlesLoading) ||
+                  (page === 2 && directoryLoading) ||
+                  (page === 5 && servicesLoading)
+                    ? "…"
+                    : fa(
+                        page === 1
+                          ? guides.length
+                          : page === 5
+                            ? listedServices.length
+                            : directoryTotal,
+                      )}{" "}
                   {page === 1 ? "مقاله" : page === 5 ? "خدمت" : "نفر"}
                 </small>
               </label>
             )}
           </div>
+          {page === 2 && (
+            <div className="role-filters" role="group" aria-label="نقش مخاطب">
+              {roles.map(([value, label]) => (
+                <button
+                  key={value || "all"}
+                  type="button"
+                  aria-pressed={role === value}
+                  onClick={() => {
+                    setRole(value);
+                    setDirPage(1);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {page === 1 ? (
-            !guides.length ? (
+            articlesLoading && !guides.length ? (
+              <div className="blank">
+                <FileText />
+                <h2>در حال دریافت مقاله‌ها…</h2>
+              </div>
+            ) : !guides.length ? (
               <div className="blank">
                 <FileText />
                 <h2>{q ? "مقاله‌ای پیدا نشد" : "هنوز مقاله‌ای منتشر نشده"}</h2>
@@ -447,38 +527,70 @@ export function Workspace({
               ))
             )
           ) : page === 2 ? (
-            !results.length ? (
+            directoryLoading && !results.length ? (
               <div className="blank">
                 <Users />
-                <h2>{q ? "مخاطبی پیدا نشد" : "هنوز مخاطبی ثبت نشده"}</h2>
+                <h2>در حال دریافت مخاطبان…</h2>
+              </div>
+            ) : !results.length ? (
+              <div className="blank">
+                <Users />
+                <h2>
+                  {q || role ? "مخاطبی پیدا نشد" : "هنوز مخاطبی ثبت نشده"}
+                </h2>
                 <p>
-                  {q
-                    ? "نام یا ایمیل دیگری جستجو کنید."
+                  {q || role
+                    ? "نام، ایمیل یا نقش دیگری را امتحان کنید."
                     : "کارشناس یا مشتری پس از ثبت در این فهرست دیده می‌شود."}
                 </p>
               </div>
             ) : (
-              results.map((p) => (
-                <div className="line person" key={p.id}>
-                  <Avatar name={p.name} />
-                  <bdi>{p.name}</bdi>
-                  <bdi dir="ltr">{p.email}</bdi>
-                  {p.role === "customer" &&
-                    (admin || me.permissions?.includes("tickets")) && (
+              <>
+              <div className="directory-list">
+                {results.map((p) => (
+                  <article className="person" key={p.id}>
+                    <Avatar name={p.name} />
+                    <div className="person-id">
+                      <div className="person-head">
+                        <bdi className="person-name">{p.name}</bdi>
+                        <span className={"role role-" + p.role}>
+                          {
+                            {
+                              customer: "مشتری",
+                              agent: "کارشناس",
+                              admin: "مدیر",
+                            }[p.role]
+                          }
+                        </span>
+                      </div>
+                      <bdi className="person-email" dir="ltr">
+                        {p.email}
+                      </bdi>
+                    </div>
+                    {p.role === "customer" &&
+                    (admin || me.permissions?.includes("tickets")) ? (
                       <Dial run={run} person={p.id} admin={admin} />
+                    ) : (
+                      <span className="person-slot" />
                     )}
-                  <small>
-                    {
-                      { customer: "مشتری", agent: "کارشناس", admin: "مدیر" }[
-                        p.role
-                      ]
-                    }
-                  </small>
-                </div>
-              ))
+                  </article>
+                ))}
+              </div>
+              <Pager
+                page={dirPage}
+                pages={directoryPages}
+                onPage={setDirPage}
+                label="صفحه‌بندی مخاطبان"
+              />
+              </>
             )
           ) : page === 5 ? (
-            !listedServices.length ? (
+            servicesLoading && !listedServices.length ? (
+              <div className="blank">
+                <Layers />
+                <h2>در حال دریافت خدمات…</h2>
+              </div>
+            ) : !listedServices.length ? (
               <div className="blank">
                 <Layers />
                 <h2>{q ? "خدمتی پیدا نشد" : "هنوز خدمتی ثبت نشده"}</h2>

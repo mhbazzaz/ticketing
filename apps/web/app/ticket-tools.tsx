@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import type {
   User,
@@ -13,10 +13,17 @@ import { api, fa, date, Run, values } from "./common";
 import { Confirm, Modal } from "./modal";
 import { Bell, MessagesSquare, Users } from "lucide-react";
 import { JalaliDate } from "./jalali-date";
+import { AdminPanel, AdminShell, type AdminSection } from "./admin-shell";
 
 export const eligible = (p: User) =>
   p.role === "admin" ||
   (p.role === "agent" && p.permissions?.includes("tickets"));
+const macroTokens = [
+  { token: "{{customer_name}}", label: "نام مشتری" },
+  { token: "{{ticket_id}}", label: "شماره تیکت" },
+  { token: "{{agent_name}}", label: "نام کارشناس" },
+  { token: "{{subject}}", label: "موضوع تیکت" },
+] as const;
 export function Tools({
   me,
   run,
@@ -28,171 +35,327 @@ export function Tools({
 }) {
   const { data: macros = [], mutate } = useSWR<Macro[]>("macros", api);
   const [edit, set] = useState<Macro>();
+  const [macroQuery, setMacroQuery] = useState("");
+  const [tab, setTab] = useState("list");
+  const listedMacros = macros.filter((m) =>
+    [m.title, m.body, m.category, ...m.tags]
+      .join(" ")
+      .toLowerCase()
+      .includes(macroQuery.trim().toLowerCase()),
+  );
   const { data: policy, mutate: reload } = useSWR<ClosingPolicy>(
     me.role === "admin" ? "closing" : null,
     api,
   );
   const [saved, mark] = useState(false);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  function insertToken(token: string) {
+    const el = bodyRef.current;
+    if (!el) return;
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? el.value.length;
+    const next = el.value.slice(0, start) + token + el.value.slice(end);
+    if (next.length > el.maxLength) return;
+    el.value = next;
+    el.focus();
+    const pos = start + token.length;
+    el.setSelectionRange(pos, pos);
+  }
+  const sections: AdminSection[] = [
+    {
+      id: "list",
+      label: "پاسخ‌های ذخیره‌شده",
+      count: macros.length ? fa(macros.length) : undefined,
+    },
+    { id: "compose", label: edit ? "ویرایش پاسخ" : "پاسخ جدید" },
+  ];
+  if (policy) sections.push({ id: "closing", label: "بستن خودکار" });
+  const current = sections.some((s) => s.id === tab) ? tab : "list";
+  function openCompose(next?: Macro) {
+    set(next);
+    setTab("compose");
+  }
   return (
-    <section className="workspace settings stack">
-      <form
-        className="stack"
-        key={edit?.id ?? 0}
-        onSubmit={(e) => {
-          e.preventDefault();
-          const el = e.currentTarget,
-            d = values(el);
-          run(async () => {
-            await api("macros", {
-              ...d,
-              id: edit?.id,
-              category: d.category || null,
-              tags: d.tags
-                .split(/[,،]/)
-                .map((s) => s.trim())
-                .filter(Boolean),
-              active: !!d.active,
-            });
-            await mutate();
-            el.reset();
-            set(undefined);
-          });
-        }}
+    <AdminShell
+      lead="پاسخ آماده را از فهرست پیدا کنید، متن را جدا بنویسید و زمان بستن خودکار را در بخش خودش تنظیم کنید."
+      sections={sections}
+      current={current}
+      onChange={setTab}
+    >
+      <AdminPanel
+        id="list"
+        current={current}
+        title="پاسخ‌های ذخیره‌شده"
+        lead="پاسخ را جستجو کنید، ویرایش کنید یا پاسخ تازه‌ای بسازید."
       >
-        <h2>{edit ? "ویرایش پاسخ" : "پاسخ جدید"}</h2>
-        <div className="row">
-          <label>
-            عنوان
+        <div className="macro-toolbar">
+          <label className="macro-search">
+            جستجوی پاسخ آماده
             <input
-              name="title"
-              defaultValue={edit?.title}
-              required
-              minLength={2}
+              aria-label="جستجوی پاسخ آماده"
+              placeholder="عنوان، متن، خدمت یا برچسب"
+              value={macroQuery}
+              onChange={(e) => setMacroQuery(e.target.value)}
             />
           </label>
-          <label>
-            خدمت
-            <select name="category" defaultValue={edit?.category || ""}>
-              <option value="">همه خدمات</option>
-              {categories.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <label>
-          متن پاسخ
-          <textarea
-            name="body"
-            defaultValue={edit?.body}
-            rows={4}
-            maxLength={12000}
-            required
-          />
-        </label>
-        <small>جای‌گذاری خودکار</small>
-        <code dir="ltr">
-          {"{{customer_name}}  {{ticket_id}}  {{agent_name}}  {{subject}}"}
-        </code>
-        <label>
-          برچسب‌ها با جداکننده ویرگول
-          <input name="tags" defaultValue={edit?.tags.join("، ")} />
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            name="active"
-            defaultChecked={edit?.active ?? true}
-          />
-          فعال
-        </label>
-        <div className="line">
-          <button className="primary">ذخیره پاسخ</button>
-          {edit && (
-            <button type="button" onClick={() => set(undefined)}>
-              انصراف
-            </button>
-          )}
-        </div>
-      </form>
-      {!macros.length && <p>هنوز پاسخی ثبت نشده است.</p>}
-      {macros.map((m) => (
-        <div className="row" key={m.id}>
-          <b>{m.title}</b>
-          <small>
-            {m.category || "همه خدمات"} · {m.active ? "فعال" : "غیرفعال"}
-          </small>
           <button
-            onClick={() => {
-              set(m);
-              document.querySelector(".workspace")?.scrollTo(0, 0);
-            }}
+            type="button"
+            className="primary"
+            onClick={() => openCompose()}
           >
-            ویرایش
+            پاسخ جدید
           </button>
-          <Confirm
-            title="حذف پاسخ"
-            description={m.title}
-            action="حذف"
-            onConfirm={() =>
-              run(async () => {
-                await api("macros/" + m.id, undefined, "DELETE");
-                set(undefined);
-                await mutate();
-              })
-            }
-          />
         </div>
-      ))}
-      {policy && (
+        {!macros.length ? (
+          <div className="note-empty">
+            <p>هنوز پاسخی ثبت نشده است</p>
+            <small>اولین پاسخ آماده را از پاسخ جدید ذخیره کنید.</small>
+          </div>
+        ) : !listedMacros.length ? (
+          <div className="note-empty">
+            <p>پاسخی پیدا نشد</p>
+            <small>عبارت دیگری جستجو کنید.</small>
+          </div>
+        ) : (
+          <div className="macro-list">
+            {listedMacros.map((m) => (
+              <article className="macro-card" key={m.id}>
+                <div>
+                  <b>{m.title}</b>
+                  <small>
+                    {m.category || "همه خدمات"} ·{" "}
+                    {m.active ? "فعال" : "غیرفعال"}
+                  </small>
+                  {!!m.tags.length && (
+                    <p className="macro-tags">{m.tags.join("، ")}</p>
+                  )}
+                  <p>{m.body}</p>
+                </div>
+                <div className="row">
+                  <button type="button" onClick={() => openCompose(m)}>
+                    ویرایش
+                  </button>
+                  <Confirm
+                    title="حذف پاسخ"
+                    description={m.title}
+                    action="حذف"
+                    onConfirm={() =>
+                      run(async () => {
+                        await api("macros/" + m.id, undefined, "DELETE");
+                        set(undefined);
+                        await mutate();
+                      })
+                    }
+                  />
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </AdminPanel>
+      <AdminPanel
+        id="compose"
+        current={current}
+        title={edit ? "ویرایش پاسخ" : "پاسخ جدید"}
+        lead="مشخصات را پر کنید، متن را بنویسید و جای‌گذاری‌ها را با یک کلیک در متن بگذارید."
+      >
         <form
-          className="stack"
-          onChange={() => mark(false)}
+          className="stack macro-compose"
+          key={edit?.id ?? 0}
           onSubmit={(e) => {
             e.preventDefault();
-            const d = values(e.currentTarget);
+            const el = e.currentTarget,
+              d = values(el);
             run(async () => {
-              await api("closing", {
-                resolved: Number(d.resolved) || null,
-                waiting: Number(d.waiting) || null,
+              await api("macros", {
+                ...d,
+                id: edit?.id,
+                category: d.category || null,
+                tags: d.tags
+                  .split(/[,،]/)
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+                active: !!d.active,
               });
-              await reload();
-              mark(true);
+              await mutate();
+              el.reset();
+              set(undefined);
+              setTab("list");
             });
           }}
         >
-          <h2>بستن خودکار</h2>
-          <small>
-            تعداد ساعت از آخرین تغییر تیکت را مشخص کنید. برای غیرفعال کردن، کادر
-            را خالی بگذارید.
-          </small>
-          <div className="row">
-            <label>
-              حل‌شده
+          <fieldset className="settings-group">
+            <legend>مشخصات پاسخ</legend>
+            <p>
+              عنوان در فهرست دیده می‌شود. خدمت مشخص می‌کند پاسخ برای کدام
+              تیکت‌ها پیشنهاد شود.
+            </p>
+            <div className="macro-compose-meta">
+              <div className="macro-field">
+                <label>
+                  عنوان
+                  <input
+                    name="title"
+                    defaultValue={edit?.title}
+                    required
+                    minLength={2}
+                    autoComplete="off"
+                  />
+                </label>
+                <small className="macro-help">
+                  نام کوتاه برای پیدا کردن پاسخ.
+                </small>
+              </div>
+              <div className="macro-field">
+                <label>
+                  خدمت
+                  <select name="category" defaultValue={edit?.category || ""}>
+                    <option value="">همه خدمات</option>
+                    {categories.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </label>
+                <small className="macro-help">
+                  با «همه خدمات» در هر تیکتی قابل درج است.
+                </small>
+              </div>
+            </div>
+            <div className="macro-field">
+              <label>
+                برچسب‌ها
+                <input
+                  name="tags"
+                  defaultValue={edit?.tags.join("، ")}
+                  autoComplete="off"
+                />
+              </label>
+              <small className="macro-help">
+                چند برچسب را با ویرگول جدا کنید.
+              </small>
+            </div>
+          </fieldset>
+          <fieldset className="settings-group">
+            <legend>متن پاسخ</legend>
+            <p>این متن هنگام درج در تیکت داخل کادر پاسخ قرار می‌گیرد.</p>
+            <div className="macro-field">
+              <label>
+                متن پاسخ
+                <textarea
+                  ref={bodyRef}
+                  name="body"
+                  defaultValue={edit?.body}
+                  rows={8}
+                  maxLength={12000}
+                  required
+                />
+              </label>
+              <small className="macro-help">
+                جای خالی را با جای‌گذاری خودکار پر کنید تا هنگام درج در تیکت
+                مقدار واقعی بیاید.
+              </small>
+            </div>
+            <div className="macro-tokens">
+              <small id="macro-token-help">
+                روی هر مورد بزنید تا در محل نشانگر درج شود.
+              </small>
+              <div
+                className="macro-token-list"
+                role="group"
+                aria-labelledby="macro-token-help"
+              >
+                {macroTokens.map((item) => (
+                  <button
+                    key={item.token}
+                    type="button"
+                    onClick={() => insertToken(item.token)}
+                  >
+                    <span>{item.label}</span>
+                    <code dir="ltr">{item.token}</code>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </fieldset>
+          <fieldset className="settings-group">
+            <legend>نمایش در تیکت</legend>
+            <label className="check">
               <input
-                name="resolved"
-                min={1}
-                max={8760}
-                type="number"
-                defaultValue={policy.resolved ?? ""}
+                type="checkbox"
+                name="active"
+                defaultChecked={edit?.active ?? true}
               />
+              فعال
             </label>
-            <label>
-              منتظر مشتری
-              <input
-                name="waiting"
-                type="number"
-                min={1}
-                max={8760}
-                defaultValue={policy.waiting ?? ""}
-              />
-            </label>
+            <small className="macro-help">
+              پاسخ غیرفعال در فهرست می‌ماند، ولی هنگام درج در تیکت دیده نمی‌شود.
+            </small>
+          </fieldset>
+          <div className="line macro-compose-actions">
+            <button className="primary">ذخیره پاسخ</button>
+            <button
+              type="button"
+              onClick={() => {
+                set(undefined);
+                setTab("list");
+              }}
+            >
+              انصراف
+            </button>
           </div>
-          <button className="primary">ذخیره زمان‌بندی</button>
-          {saved && <small role="status">ذخیره شد</small>}
         </form>
+      </AdminPanel>
+      {policy && (
+        <AdminPanel
+          id="closing"
+          current={current}
+          title="بستن خودکار"
+          lead="تعداد ساعت از آخرین تغییر تیکت را مشخص کنید. برای غیرفعال کردن، کادر را خالی بگذارید."
+        >
+          <form
+            className="stack"
+            onChange={() => mark(false)}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const d = values(e.currentTarget);
+              run(async () => {
+                await api("closing", {
+                  resolved: Number(d.resolved) || null,
+                  waiting: Number(d.waiting) || null,
+                });
+                await reload();
+                mark(true);
+              });
+            }}
+          >
+            <div className="row">
+              <label>
+                حل‌شده
+                <input
+                  name="resolved"
+                  min={1}
+                  max={8760}
+                  type="number"
+                  defaultValue={policy.resolved ?? ""}
+                />
+              </label>
+              <label>
+                منتظر مشتری
+                <input
+                  name="waiting"
+                  type="number"
+                  min={1}
+                  max={8760}
+                  defaultValue={policy.waiting ?? ""}
+                />
+              </label>
+            </div>
+            <button className="primary">ذخیره زمان‌بندی</button>
+            {saved && <small role="status">ذخیره شد</small>}
+          </form>
+        </AdminPanel>
       )}
-    </section>
+    </AdminShell>
   );
 }
 

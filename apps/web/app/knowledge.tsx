@@ -588,7 +588,7 @@ export function CatalogTools({
   return (
     <>
       <div
-        className="row"
+        className="row catalog-bar"
         style={{
           borderInlineStart:
             "4px solid " +

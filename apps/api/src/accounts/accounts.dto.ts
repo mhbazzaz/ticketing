@@ -13,6 +13,13 @@ export const credentials = z.object({
 export const register = credentials.extend({ name: title });
 export const otp = z.object({ code: z.string().regex(/^\d{6}$/) });
 export const reset = z.object({ token: z.string().length(64), password });
+export const directory = z.object({
+  page: z.coerce.number().int().min(1).max(10000),
+  size: z.coerce.number().int().min(1).max(50).default(8),
+  q: z.string().trim().max(180).optional(),
+  role: z.enum(["customer", "agent", "admin"]).optional(),
+  scope: z.string().optional(),
+});
 export const access = z.object({
   permissions: z
     .array(

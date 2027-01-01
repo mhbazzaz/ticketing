@@ -14,7 +14,11 @@ export class ReportsService {
     return this.repo.summarize(parse(filter, data), u.id);
   }
   async csv(u: User, data: unknown) {
-    const rows = await this.summary(u, data);
+    permit(u, "reports");
+    const rows = (await this.repo.summarize(
+      { ...parse(filter, data), page: undefined, size: undefined },
+      u.id,
+    )) as Record<string, unknown>[];
     const escape = (s: unknown) =>
       '"' +
       String(s ?? "")

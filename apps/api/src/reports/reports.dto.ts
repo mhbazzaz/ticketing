@@ -14,6 +14,8 @@ export const filter = z
         "status",
       ])
       .default("day"),
+    page: z.coerce.number().int().min(1).max(10000).optional(),
+    size: z.coerce.number().int().min(1).max(50).optional(),
   })
   .refine((f) => !f.from || !f.to || f.from <= f.to);
 export type Filter = z.infer<typeof filter>;

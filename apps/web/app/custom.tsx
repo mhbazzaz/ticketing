@@ -26,7 +26,8 @@ import {
 } from "./common";
 import { Modal } from "./modal";
 import { csv } from "./export";
-import { Printer } from "lucide-react";
+import { CalendarDays, Printer } from "lucide-react";
+import { AdminPanel, AdminShell } from "./admin-shell";
 type Layout = { print: PrintSettings; menu: MenuItem[] };
 export const useLayout = () => useSWR<Layout>("layout", api);
 const attrs = {
@@ -104,11 +105,16 @@ export function Calendar({
   const { data } = useSWR<Agenda>("agenda?" + query, api, {
     refreshInterval: 60000,
   });
+  if (!data)
+    return (
+      <section className="workspace settings stack">
+        <p className="empty">در حال دریافت…</p>
+      </section>
+    );
   return (
     <section className="workspace settings stack">
-      <h2>تقویم تیم</h2>
       <form
-        className="row"
+        className="row calendar-filters"
         onSubmit={(e) => {
           e.preventDefault();
           set(
@@ -118,25 +124,31 @@ export function Calendar({
           );
         }}
       >
-        <select name="team" aria-label="تیم">
-          <option value="">همه تیم‌ها</option>
-          {data?.teams.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-        <select name="agent" aria-label="کارشناس">
-          <option value="">همه کارشناسان</option>
-          {people
-            .filter((x) => x.role !== "customer")
-            .map((t) => (
+        <label>
+          تیم
+          <select name="team">
+            <option value="">همه تیم‌ها</option>
+            {data.teams.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
               </option>
             ))}
-        </select>
-        <button>نمایش</button>
+          </select>
+        </label>
+        <label>
+          کارشناس
+          <select name="agent">
+            <option value="">همه کارشناسان</option>
+            {people
+              .filter((x) => x.role !== "customer")
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+          </select>
+        </label>
+        <button className="primary">نمایش</button>
       </form>
       {data?.shifts.map((s) => (
         <details key={s.team}>
@@ -161,29 +173,35 @@ export function Calendar({
           ))}
         </details>
       ))}
-      {!data?.events.length
-        ? "فعالیتی نیست"
-        : data.events.map((a, i) => (
-            <div className="row" key={i}>
-              <time>{date(a.due)}</time>
-              <strong>
-                {
-                  (
-                    {
-                      meeting: "جلسه",
-                      call: "تماس",
-                      task: "وظیفه",
-                      sla: "مهلت",
-                    } as Record<string, string>
-                  )[a.kind]
-                }
-              </strong>
+      {!data.events.length ? (
+        <div className="note-empty">
+          <CalendarDays />
+          <p>فعالیتی در این بازه نیست</p>
+          <small>تیم یا کارشناس را عوض کنید، یا روی تیکت فعالیت ثبت کنید.</small>
+        </div>
+      ) : (
+        data.events.map((a, i) => (
+          <div className="agenda-item" key={i}>
+            <time>{date(a.due)}</time>
+            <strong>
+              {
+                (
+                  {
+                    meeting: "جلسه",
+                    call: "تماس",
+                    task: "وظیفه",
+                    sla: "مهلت",
+                  } as Record<string, string>
+                )[a.kind]
+              }
+            </strong>
+            <span>
               {a.title} · {people.find((p) => p.id === a.person)?.name}
-              <button onClick={() => open(a.ticket)}>
-                تیکت {fa(a.ticket)}
-              </button>
-            </div>
-          ))}
+            </span>
+            <button onClick={() => open(a.ticket)}>تیکت {fa(a.ticket)}</button>
+          </div>
+        ))
+      )}
     </section>
   );
 }
@@ -204,10 +222,12 @@ function Templates({
   run,
   pages,
   categories,
+  tab,
 }: {
   run: Run;
   pages: string[];
   categories: string[];
+  tab: string;
 }) {
   const { data: layout, mutate } = useLayout(),
     { data: o } = useSWR<Organization>("organization", api),
@@ -215,13 +235,14 @@ function Templates({
   const { mutate: refresh } = useSWRConfig();
   return (
     <>
-      <details>
-        <summary>منو و میان‌برها</summary>
-        <p>
-          Alt + N تیکت جدید · Alt + S جستجو · Alt + R پاسخ · Alt + J تیکت بعدی
-        </p>
+      <AdminPanel
+        id="menu"
+        current={tab}
+        title="منو و میان‌برها"
+        lead="Alt + N تیکت جدید · Alt + S جستجو · Alt + R پاسخ · Alt + J تیکت بعدی"
+      >
         <form
-          className="row"
+          className="stack"
           onSubmit={(e) => {
             e.preventDefault();
             const d = values(e.currentTarget);
@@ -236,28 +257,37 @@ function Templates({
             });
           }}
         >
-          <label>
-            نقش<select name="role">{roles}</select>
-          </label>
-          <label>
-            بخش<select name="section">{options(pages)}</select>
-          </label>
-          <input name="label" required placeholder="عنوان جدید" />
-          <label>
-            ترتیب
-            <input type="number" name="position" min={0} defaultValue={0} />
-          </label>
-          <label>
+          <div className="field-grid">
+            <label>
+              نقش<select name="role">{roles}</select>
+            </label>
+            <label>
+              بخش<select name="section">{options(pages)}</select>
+            </label>
+            <label>
+              عنوان جدید
+              <input name="label" required />
+            </label>
+            <label>
+              ترتیب
+              <input type="number" name="position" min={0} defaultValue={0} />
+            </label>
+          </div>
+          <label className="check">
             <input type="checkbox" name="hidden" />
             پنهان
           </label>
-          <button>ذخیره منو</button>
+          <button className="primary">ذخیره منو</button>
         </form>
-      </details>
-      <details>
-        <summary>مجوز فرم خدمات</summary>
+      </AdminPanel>
+      <AdminPanel
+        id="forms"
+        current={tab}
+        title="مجوز فرم خدمات"
+        lead="نقش و شرکت مجاز را برای فرم هر خدمت مشخص کنید."
+      >
         <form
-          className="row"
+          className="stack"
           onSubmit={(e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
@@ -271,35 +301,44 @@ function Templates({
             });
           }}
         >
-          <select aria-label="خدمت" name="category">
-            {categories.map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-          <label>
-            نقش‌های مجاز
-            <select name="roles" multiple>
-              {roles}
-            </select>
-          </label>
-          <label>
-            شرکت‌های مجاز
-            <select name="companies" multiple>
-              {o?.companies.map((c) => (
-                <option value={c.id} key={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button>ذخیره دسترسی فرم</button>
+          <div className="field-grid">
+            <label>
+              خدمت
+              <select name="category">
+                {categories.map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              نقش‌های مجاز
+              <select name="roles" multiple>
+                {roles}
+              </select>
+            </label>
+            <label>
+              شرکت‌های مجاز
+              <select name="companies" multiple>
+                {o?.companies.map((c) => (
+                  <option value={c.id} key={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <button className="primary">ذخیره دسترسی فرم</button>
         </form>
-      </details>
-      <details>
-        <summary>الگوی چاپ</summary>
+      </AdminPanel>
+      <AdminPanel
+        id="print"
+        current={tab}
+        title="الگوی چاپ"
+        lead="فیلدهایی را انتخاب کنید که در پیش‌نمایش چاپ تیکت دیده شوند."
+      >
         {layout && (
           <form
-            className="row"
+            className="stack"
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
@@ -312,34 +351,36 @@ function Templates({
               });
             }}
           >
-            {Object.entries(attrs).map(([v, n]) => (
-              <label key={v}>
-                <input
-                  type="checkbox"
-                  name="attributes"
-                  value={v}
-                  defaultChecked={layout.print.attributes.includes(v)}
-                />
-                {n}
-              </label>
-            ))}
-            {fields
-              .filter((f) => !f.staff_only)
-              .map((f) => (
-                <label key={f.category + f.id}>
+            <div className="choice-grid">
+              {Object.entries(attrs).map(([v, n]) => (
+                <label key={v} className="check">
                   <input
                     type="checkbox"
-                    name="fields"
-                    value={f.id}
-                    defaultChecked={layout.print.fields.includes(f.id)}
+                    name="attributes"
+                    value={v}
+                    defaultChecked={layout.print.attributes.includes(v)}
                   />
-                  {f.category} · {f.name}
+                  {n}
                 </label>
               ))}
-            <button>ذخیره چاپ</button>
+              {fields
+                .filter((f) => !f.staff_only)
+                .map((f) => (
+                  <label key={f.category + f.id} className="check">
+                    <input
+                      type="checkbox"
+                      name="fields"
+                      value={f.id}
+                      defaultChecked={layout.print.fields.includes(f.id)}
+                    />
+                    {f.category} · {f.name}
+                  </label>
+                ))}
+            </div>
+            <button className="primary">ذخیره چاپ</button>
           </form>
         )}
-      </details>
+      </AdminPanel>
     </>
   );
 }
@@ -361,13 +402,33 @@ export function Extensions({
     id ? "records/" + id : null,
     api,
   );
+  const [tab, setTab] = useState(me.role === "admin" ? "menu" : "modules");
+  const sections =
+    me.role === "admin"
+      ? [
+          { id: "menu", label: "منو و میان‌برها" },
+          { id: "forms", label: "مجوز فرم خدمات" },
+          { id: "print", label: "الگوی چاپ" },
+          { id: "build", label: "ساخت ماژول" },
+          { id: "modules", label: "ماژول‌ها", count: fa(data.length) },
+        ]
+      : [{ id: "modules", label: "ماژول‌ها", count: fa(data.length) }];
   return (
-    <section className="workspace settings stack">
+    <AdminShell
+      lead="منو، فرم خدمات، چاپ و ماژول‌های سفارشی را از بخش‌های همین صفحه تنظیم کنید."
+      sections={sections}
+      current={tab}
+      onChange={setTab}
+    >
       {me.role === "admin" && (
         <>
-          <Templates {...{ run, pages, categories }} />
-          <details>
-            <summary>ساخت ماژول</summary>
+          <Templates {...{ run, pages, categories, tab }} />
+          <AdminPanel
+            id="build"
+            current={tab}
+            title="ساخت ماژول"
+            lead="نام ماژول و فیلدها را بنویسید. هر فیلد در یک سطر باشد."
+          >
             <form
               className="stack"
               onSubmit={(e) => {
@@ -385,12 +446,14 @@ export function Extensions({
                 });
               }}
             >
-              <input name="name" required placeholder="نام ماژول" />
-              <textarea
-                name="fields"
-                required
-                placeholder="هر فیلد در یک سطر"
-              />
+              <label>
+                نام ماژول
+                <input name="name" required />
+              </label>
+              <label>
+                فیلدها، هر مورد در یک سطر
+                <textarea name="fields" required />
+              </label>
               <div className="row">
                 {["readers", "writers"].map((n, i) => (
                   <label key={n}>
@@ -401,27 +464,38 @@ export function Extensions({
                   </label>
                 ))}
               </div>
-              <button>ساخت ماژول جدید</button>
+              <button className="primary">ساخت ماژول جدید</button>
             </form>
-          </details>
+          </AdminPanel>
         </>
       )}
-      <h2>ماژول‌ها</h2>
+      <AdminPanel
+        id="modules"
+        current={tab}
+        title="ماژول‌ها"
+        lead="ماژول را انتخاب کنید و رکورد تازه ثبت کنید."
+      >
       {!data.length ? (
-        "ماژولی در دسترس نیست"
+        <div className="note-empty">
+          <p>ماژولی در دسترس نیست</p>
+          <small>
+            {me.role === "admin"
+              ? "از بخش ساخت ماژول، اولین ماژول را بسازید."
+              : "مدیر هنوز ماژولی برای این نقش تعریف نکرده است."}
+          </small>
+        </div>
       ) : (
-        <select
-          aria-label="ماژول"
-          value={id}
-          onChange={(e) => pick(+e.target.value)}
-        >
-          <option value="">انتخاب ماژول</option>
-          {data.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
+        <label>
+          ماژول
+          <select value={id} onChange={(e) => pick(+e.target.value)}>
+            <option value="">انتخاب ماژول</option>
+            {data.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       {m?.writable && (
         <form
@@ -448,15 +522,25 @@ export function Extensions({
               <input name={String(i)} required maxLength={4000} />
             </label>
           ))}
-          <input name="ticket" type="number" placeholder="شماره تیکت" />
-          <input name="company" type="number" placeholder="شناسه شرکت" />
-          <button>ثبت رکورد</button>
+          <label>
+            شماره تیکت
+            <input name="ticket" type="number" />
+          </label>
+          <label>
+            شناسه شرکت
+            <input name="company" type="number" />
+          </label>
+          <button className="primary">ثبت رکورد</button>
         </form>
       )}
       {m &&
-        (!rows.length
-          ? "رکوردی ثبت نشده"
-          : rows.map((r) => (
+        (!rows.length ? (
+          <div className="note-empty">
+            <p>رکوردی ثبت نشده</p>
+            <small>اولین رکورد این ماژول را از فرم بالا ثبت کنید.</small>
+          </div>
+        ) : (
+          rows.map((r) => (
               <details key={r.id}>
                 <summary>
                   {fa(r.id)} · {r.content[m.fields[0]]}
@@ -469,8 +553,10 @@ export function Extensions({
                 {r.ticket && "تیکت " + fa(r.ticket)}{" "}
                 {r.company && "شرکت " + fa(r.company)}
               </details>
-            )))}
-    </section>
+            ))
+        ))}
+      </AdminPanel>
+    </AdminShell>
   );
 }
 export function FieldReport() {

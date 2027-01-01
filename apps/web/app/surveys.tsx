@@ -232,7 +232,7 @@ export function Surveys({ run }: { run: Run }) {
               </label>
             </div>
             <div className="row">
-              <label>
+              <label className="check">
                 <input
                   type="checkbox"
                   checked={required !== false}
@@ -277,7 +277,7 @@ export function Surveys({ run }: { run: Run }) {
             )}
           </div>
         ))}
-        <div className="row">
+        <div className="row survey-actions">
           <button
             type="button"
             disabled={types.length >= 20}

@@ -1,5 +1,17 @@
 import { Injectable } from "@nestjs/common";
-import { and, eq, gt, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  eq,
+  gt,
+  ilike,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { AbstractRepository, one, User } from "../core";
 import {
   audit_events,
@@ -72,13 +84,46 @@ export class AccountsRepository extends AbstractRepository {
     return this.orm
       .select(identity)
       .from(users)
-      .where(
-        or(
-          ne(users.role, "customer"),
-          staffOnly ? undefined : sql`visible_company(${uid},${users.company})`,
-        ),
-      )
+      .where(this.visiblePeople(staffOnly, uid))
       .orderBy(users.name, users.id);
+  }
+  async directory(
+    staffOnly: boolean,
+    uid: number,
+    page: number,
+    size: number,
+    q?: string,
+    role?: User["role"],
+  ) {
+    const term = q?.replace(/[%_\\]/g, "\\$&");
+    const where = and(
+      this.visiblePeople(staffOnly, uid),
+      role ? eq(users.role, role) : undefined,
+      term
+        ? or(
+            ilike(users.name, "%" + term + "%"),
+            ilike(users.email, "%" + term + "%"),
+          )
+        : undefined,
+    );
+    const [{ total }] = await this.orm
+      .select({ total: count() })
+      .from(users)
+      .where(where);
+    const items = await this.orm
+      .select(identity)
+      .from(users)
+      .where(where)
+      .orderBy(users.name, users.id)
+      .limit(size)
+      .offset((page - 1) * size);
+    return { items, total: Number(total), page, size };
+  }
+  private visiblePeople(staffOnly: boolean, uid: number) {
+    return or(
+      ne(users.role, "customer"),
+      staffOnly ? undefined : sql`visible_company(${uid},${users.company})`,
+    );
   }
   access(id: number, permissions: string[]) {
     return this.required(

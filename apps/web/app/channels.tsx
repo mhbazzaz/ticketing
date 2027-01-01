@@ -29,38 +29,43 @@ export function Dial({
   admin?: boolean;
 }) {
   return (
-    <details>
+    <details className="dial">
       <summary>تماس</summary>
-      {admin && (
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const { phone } = values(e.currentTarget);
+      <div className="dial-panel">
+        {admin && (
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const { phone } = values(e.currentTarget);
+              run(async () => {
+                await api("phonebook", { person, phone });
+              });
+            }}
+          >
+            <label>
+              شماره تلفن
+              <input
+                dir="ltr"
+                name="phone"
+                placeholder="+989…"
+                required
+              />
+            </label>
+            <button>ثبت شماره</button>
+          </form>
+        )}
+        <button
+          type="button"
+          onClick={() =>
             run(async () => {
-              await api("phonebook", { person, phone });
-            });
-          }}
+              await api("dial", { person, ticket });
+            })
+          }
         >
-          <input
-            aria-label="شماره تلفن"
-            dir="ltr"
-            name="phone"
-            placeholder="+989…"
-            required
-          />
-          <button>ثبت شماره</button>
-        </form>
-      )}
-      <button
-        onClick={() =>
-          run(async () => {
-            await api("dial", { person, ticket });
-          })
-        }
-      >
-        شماره‌گیری
-      </button>
+          شماره‌گیری
+        </button>
+      </div>
     </details>
   );
 }
@@ -145,7 +150,7 @@ export function Channels({ me, people, run, categories, open }: Props) {
           ))}
         </select>
       </label>
-      <label>
+      <label className="check">
         <input
           name="enabled"
           type="checkbox"
@@ -164,7 +169,12 @@ export function Channels({ me, people, run, categories, open }: Props) {
   return (
     <section className="workspace settings stack">
       <h2>گفتگوهای وب</h2>
-      {!chats.length && <p>گفتگویی ثبت نشده است</p>}
+      {!chats.length && (
+        <div className="note-empty">
+          <p>گفتگویی ثبت نشده است</p>
+          <small>گفتگوهای ابزارک وب پس از اولین پیام اینجا دیده می‌شوند.</small>
+        </div>
+      )}
       {chats.map((c) => (
         <details key={c.id}>
           <summary>
@@ -230,7 +240,10 @@ export function Channels({ me, people, run, categories, open }: Props) {
       <details>
         <summary>تاریخچه تماس‌ها</summary>
         {!calls.length ? (
-          "تماسی ثبت نشده"
+          <div className="note-empty">
+            <p>تماسی ثبت نشده</p>
+            <small>پس از اتصال مرکز تلفن، تماس‌ها اینجا فهرست می‌شوند.</small>
+          </div>
         ) : (
           <button
             onClick={() =>
@@ -270,7 +283,7 @@ export function Channels({ me, people, run, categories, open }: Props) {
             {data?.boxes.map((b) => box(b))}
             {box()}
           </details>
-          <details>
+          <details className="channel-settings">
             <summary>تنظیمات کانال‌ها و ابزارک</summary>
             <form
               className="stack"
@@ -298,77 +311,107 @@ export function Channels({ me, people, run, categories, open }: Props) {
                 });
               }}
             >
-              <label>
-                ارائه‌دهنده پیامک
-                <select name="sms" defaultValue={s.sms}>
-                  <option value="twilio">Twilio</option>
-                  <option value="kavenegar">کاوه‌نگار</option>
-                </select>
-              </label>
-              <label>
-                <input type="checkbox" name="pbx" defaultChecked={s.pbx} />
-                مرکز تلفن
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  name="messenger"
-                  defaultChecked={s.messenger}
-                />
-                پیام‌رسان
-              </label>
-              <label>
-                قالب ایمیل · {"{{message}}"}
-                <textarea name="template" defaultValue={s.template} required />
-              </label>
-              <label>
-                مبدأهای مجاز ابزارک (هر خط یک نشانی)
-                <textarea
-                  dir="ltr"
-                  name="origins"
-                  defaultValue={s.origins.join("\n")}
-                />
-              </label>
-              <code dir="ltr" style={{ overflowWrap: "anywhere" }}>
-                {'<script defer src="' +
-                  location.origin +
-                  '/rasa.js"></script>'}
-              </code>
-              <div className="row">
-                {(["label", "greeting", "agent", "color"] as const).map(
-                  (k, i) => (
-                    <label key={k}>
-                      {["عنوان", "خوشامد", "نام نمایشی کارشناس", "رنگ"][i]}
-                      <input
-                        type={i === 3 ? "color" : "text"}
-                        required
-                        name={k}
-                        defaultValue={w[k]}
-                      />
-                    </label>
-                  ),
-                )}
-                <select aria-label="موقعیت" name="side" defaultValue={w.side}>
-                  <option value="right">راست</option>
-                  <option value="left">چپ</option>
-                </select>
-              </div>
-              <label>
-                <input
-                  name="service"
-                  type="checkbox"
-                  defaultChecked={w.service}
-                />
-                انتخاب خدمت
-              </label>
-              <label>
-                <input
-                  name="identified"
-                  type="checkbox"
-                  defaultChecked={w.identified}
-                />
-                نام و ایمیل ضروری
-              </label>
+              <fieldset className="settings-group">
+                <legend>کانال‌های پیام</legend>
+                <p>پیامک، تلفن و پیام‌رسان را جداگانه روشن یا خاموش کنید.</p>
+                <label>
+                  ارائه‌دهنده پیامک
+                  <select name="sms" defaultValue={s.sms}>
+                    <option value="twilio">Twilio</option>
+                    <option value="kavenegar">کاوه‌نگار</option>
+                  </select>
+                </label>
+                <div className="choice-grid">
+                  <label className="check">
+                    <input type="checkbox" name="pbx" defaultChecked={s.pbx} />
+                    مرکز تلفن
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      name="messenger"
+                      defaultChecked={s.messenger}
+                    />
+                    پیام‌رسان
+                  </label>
+                </div>
+              </fieldset>
+              <fieldset className="settings-group">
+                <legend>قالب ایمیل</legend>
+                <label>
+                  متن قالب · {"{{message}}"}
+                  <textarea name="template" defaultValue={s.template} required />
+                </label>
+              </fieldset>
+              <fieldset className="settings-group">
+                <legend>ابزارک گفتگو</legend>
+                <div
+                  className="widget-preview"
+                  style={{ borderInlineStartColor: w.color }}
+                >
+                  <strong>{w.label}</strong>
+                  <p>{w.greeting}</p>
+                  <small>
+                    {w.agent} · {w.side === "left" ? "چپ صفحه" : "راست صفحه"}
+                  </small>
+                </div>
+                <div className="field-grid">
+                  {(["label", "greeting", "agent", "color"] as const).map(
+                    (k, i) => (
+                      <label key={k}>
+                        {["عنوان", "خوشامد", "نام نمایشی کارشناس", "رنگ"][i]}
+                        <input
+                          type={i === 3 ? "color" : "text"}
+                          required
+                          name={k}
+                          defaultValue={w[k]}
+                        />
+                      </label>
+                    ),
+                  )}
+                  <label>
+                    موقعیت
+                    <select name="side" defaultValue={w.side}>
+                      <option value="right">راست</option>
+                      <option value="left">چپ</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="choice-grid">
+                  <label className="check">
+                    <input
+                      name="service"
+                      type="checkbox"
+                      defaultChecked={w.service}
+                    />
+                    انتخاب خدمت
+                  </label>
+                  <label className="check">
+                    <input
+                      name="identified"
+                      type="checkbox"
+                      defaultChecked={w.identified}
+                    />
+                    نام و ایمیل ضروری
+                  </label>
+                </div>
+              </fieldset>
+              <fieldset className="settings-group">
+                <legend>نصب ابزارک</legend>
+                <label>
+                  مبدأهای مجاز ابزارک (هر خط یک نشانی)
+                  <textarea
+                    dir="ltr"
+                    name="origins"
+                    defaultValue={s.origins.join("\n")}
+                  />
+                </label>
+                <code dir="ltr" className="install-code">
+                  {'<script defer src="' +
+                    location.origin +
+                    '/rasa.js"></script>'}
+                </code>
+              </fieldset>
               <button className="primary">ذخیره کانال‌ها</button>
             </form>
           </details>

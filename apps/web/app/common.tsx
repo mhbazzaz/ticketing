@@ -110,8 +110,39 @@ export function Logo() {
           />
         </svg>
       )}
-      {data?.name || "رسا"} <span>میز پشتیبانی</span>
+      <span className="logo-name">{data?.name || "رسا"}</span>{" "}
+      <span>میز پشتیبانی</span>
     </div>
+  );
+}
+export function Pager({
+  page,
+  pages,
+  onPage,
+  label = "صفحه‌بندی",
+}: {
+  page: number;
+  pages: number;
+  onPage: (page: number) => void;
+  label?: string;
+}) {
+  if (pages < 2) return null;
+  return (
+    <nav className="row pager" aria-label={label}>
+      <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+        قبلی
+      </button>
+      <small>
+        صفحه {fa(page)} از {fa(pages)}
+      </small>
+      <button
+        type="button"
+        disabled={page >= pages}
+        onClick={() => onPage(page + 1)}
+      >
+        بعدی
+      </button>
+    </nav>
   );
 }
 export function Avatar({ name }: { name: string }) {

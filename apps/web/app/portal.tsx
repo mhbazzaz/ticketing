@@ -14,17 +14,17 @@ import { JalaliDate } from "./jalali-date";
 import { formatJalali } from "./jalali";
 import { RichText } from "./rich-text";
 import { Confirm } from "./modal";
-import { Search, ArrowLeft, Download } from "lucide-react";
+import { Search, Download } from "lucide-react";
 import type { ReactNode } from "react";
+import { AdminPanel, AdminShell } from "./admin-shell";
 
 export function BrandingEffects() {
   const { data } = useSWR<Branding>("branding", api);
   useEffect(() => {
     if (!data) return;
     const html = document.documentElement;
-    for (const property of ["--brand-fill", "--brand", "--focus"])
-      if (data.color) html.style.setProperty(property, data.color);
-      else html.style.removeProperty(property);
+    if (data.color) html.style.setProperty("--brand-fill", data.color);
+    else html.style.removeProperty("--brand-fill");
     document.title = data.name + " | میز پشتیبانی";
     const link = document.createElement("link");
     if (data.icon) {
@@ -74,7 +74,7 @@ export function CustomerHome({
     <section className="workspace stack settings portal-home">
       {policy.sections.includes("knowledge") && (
         <div className="hero stack">
-          <h2>چطور می‌توانیم کمکتان کنیم؟</h2>
+          <h2>جستجو در راهنماها</h2>
           <label className="search">
             <Search />
             <input
@@ -101,12 +101,17 @@ export function CustomerHome({
               <RichText article={a} />
             </details>
           ))}
-          {!matches.length && <p>راهنمایی پیدا نشد.</p>}
+          {!matches.length && (
+            <div className="note-empty">
+              <p>راهنمایی پیدا نشد</p>
+              <small>عبارت دیگری جستجو کنید یا تیکت ثبت کنید.</small>
+            </div>
+          )}
         </div>
       )}
       <div className="row">
         <button className="primary" disabled={blocked} onClick={() => create()}>
-          هنوز کمک می‌خواهید؟ ثبت تیکت <ArrowLeft />
+          هنوز کمک می‌خواهید؟ ثبت تیکت
         </button>
         <button onClick={() => inbox()}>مشاهده صندوق</button>
       </div>
@@ -133,7 +138,12 @@ export function CustomerHome({
       {policy.sections.includes("tickets") && (
         <>
           <h2>درخواست‌های اخیر</h2>
-          {!recent?.items.length && <p>تیکتی پیدا نشد</p>}
+          {!recent?.items.length && (
+            <div className="note-empty">
+              <p>تیکتی پیدا نشد</p>
+              <small>اگر نیاز به پیگیری دارید، تیکت جدید ثبت کنید.</small>
+            </div>
+          )}
           {recent?.items.map((t) => (
             <button key={t.id} className="row" onClick={() => inbox(t.id)}>
               {t.subject}
@@ -196,7 +206,8 @@ export function PortalSettings({
   const { data: catalog } = useSWR<Catalog>("knowledge/catalog", api);
   const { mutate } = useSWRConfig();
   const [saved, mark] = useState("");
-  if (!brand || !data || !org) return <p>در حال دریافت…</p>;
+  const [tab, setTab] = useState("brand");
+  if (!brand || !data || !org) return <p className="empty">در حال دریافت…</p>;
   const { policy } = data;
   const company = (required = false) => (
     <label>
@@ -267,92 +278,123 @@ export function PortalSettings({
     />
   );
   return (
-    <section className="workspace stack settings">
-      <details open>
-        <summary>هویت بصری و امکانات پرتال</summary>
+    <AdminShell
+      lead="ظاهر سامانه و محتوای خانه مشتری را از بخش‌های همین صفحه تنظیم کنید."
+      sections={[
+        { id: "brand", label: "هویت و امکانات" },
+        {
+          id: "contracts",
+          label: "قراردادها",
+          count: fa(data.plans.length),
+        },
+        { id: "news", label: "اطلاعیه‌ها", count: fa(data.notices.length) },
+        { id: "files", label: "کتابخانه فایل‌ها", count: fa(data.files.length) },
+      ]}
+      current={tab}
+      onChange={setTab}
+    >
+      <AdminPanel
+        id="brand"
+        current={tab}
+        title="هویت بصری و امکانات پرتال"
+        lead="نام، رنگ و بخش‌های خانه مشتری را یکجا ذخیره کنید."
+      >
         {form(
           "settings",
           <>
-            <div className="row">
+            <fieldset className="settings-group">
+              <legend>هویت سامانه</legend>
+              <div className="row">
+                <label>
+                  نام سامانه
+                  <input name="name" required defaultValue={brand.name} />
+                </label>
+                <label>
+                  رنگ اصلی
+                  <input
+                    name="color"
+                    type="color"
+                    defaultValue={brand.color || "#1c4e7a"}
+                  />
+                </label>
+              </div>
               <label>
-                نام سامانه
-                <input name="name" required defaultValue={brand.name} />
+                عنوان ورود
+                <input name="greeting" required defaultValue={brand.greeting} />
               </label>
-              <label>
-                رنگ اصلی
-                <input
-                  name="color"
-                  type="color"
-                  defaultValue={brand.color || "#1c4e7a"}
-                />
-              </label>
-            </div>
-            <label>
-              عنوان ورود
-              <input name="greeting" required defaultValue={brand.greeting} />
-            </label>
-            <div className="row">
-              <label>
-                نشانی لوگو
-                <input
-                  name="logo"
-                  type="url"
-                  dir="ltr"
-                  defaultValue={brand.logo || ""}
-                />
-              </label>
-              <label>
-                نشانی نماد مرورگر
-                <input
-                  name="icon"
-                  type="url"
-                  dir="ltr"
-                  defaultValue={brand.icon || ""}
-                />
-              </label>
-            </div>
-            {Object.entries(labels).map(([k, v]) => (
-              <label key={k} className="check">
+              <div className="row">
+                <label>
+                  نشانی لوگو
+                  <input
+                    name="logo"
+                    type="url"
+                    dir="ltr"
+                    defaultValue={brand.logo || ""}
+                  />
+                </label>
+                <label>
+                  نشانی نماد مرورگر
+                  <input
+                    name="icon"
+                    type="url"
+                    dir="ltr"
+                    defaultValue={brand.icon || ""}
+                  />
+                </label>
+              </div>
+            </fieldset>
+            <fieldset className="settings-group">
+              <legend>بخش‌های خانه مشتری</legend>
+              <div className="choice-grid">
+                {Object.entries(labels).map(([k, v]) => (
+                  <label key={k} className="check">
+                    <input
+                      type="checkbox"
+                      name="sections"
+                      value={k}
+                      defaultChecked={policy.sections.includes(k)}
+                    />
+                    {v}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset className="settings-group">
+              <legend>درخواست‌های ویژه</legend>
+              <div className="field-grid">
+                <label>
+                  برچسب شکایت
+                  <select
+                    name="complaint"
+                    defaultValue={Number(policy.complaint) || ""}
+                  >
+                    <option value="">غیرفعال</option>
+                    {tags.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  خدمت درخواست خرید
+                  <select name="purchase" defaultValue={policy.purchase || ""}>
+                    <option value="">غیرفعال</option>
+                    {categories.map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label className="check">
                 <input
                   type="checkbox"
-                  name="sections"
-                  value={k}
-                  defaultChecked={policy.sections.includes(k)}
+                  name="contracts"
+                  defaultChecked={policy.contracts}
                 />
-                {v}
+                ثبت تیکت فقط با قرارداد معتبر
               </label>
-            ))}
-            <label>
-              برچسب شکایت
-              <select
-                name="complaint"
-                defaultValue={Number(policy.complaint) || ""}
-              >
-                <option value="">غیرفعال</option>
-                {tags.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              خدمت درخواست خرید
-              <select name="purchase" defaultValue={policy.purchase || ""}>
-                <option value="">غیرفعال</option>
-                {categories.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </label>
-            <label className="check">
-              <input
-                type="checkbox"
-                name="contracts"
-                defaultChecked={policy.contracts}
-              />
-              ثبت تیکت فقط با قرارداد معتبر
-            </label>
+            </fieldset>
           </>,
           (d, f) => ({
             ...d,
@@ -364,16 +406,29 @@ export function PortalSettings({
             complaint: Number(d.complaint) || null,
           }),
         )}
-      </details>
-      <details>
-        <summary>قراردادهای پشتیبانی</summary>
-        {data.plans.map((p) => (
-          <p key={p.id}>
-            {org.companies.find((c) => c.id === p.company)?.name} ·{" "}
-            {formatJalali(p.ends, true)} · {p.categories.join("، ")} ·{" "}
-            {fa(p.used)} / {p.quota ? fa(p.quota) : "نامحدود"}
-          </p>
-        ))}
+      </AdminPanel>
+      <AdminPanel
+        id="contracts"
+        current={tab}
+        title="قراردادهای پشتیبانی"
+        lead="بازه قرارداد را با تاریخ جلالی وارد کنید. سهمیه خالی یعنی نامحدود."
+      >
+        {!data.plans.length ? (
+          <div className="note-empty">
+            <p>قراردادی ثبت نشده</p>
+            <small>شرکت و بازه را در فرم پایین مشخص کنید.</small>
+          </div>
+        ) : (
+          <div className="record-list">
+            {data.plans.map((p) => (
+              <p key={p.id}>
+                {org.companies.find((c) => c.id === p.company)?.name} ·{" "}
+                {formatJalali(p.ends, true)} · {p.categories.join("، ")} ·{" "}
+                {fa(p.used)} / {p.quota ? fa(p.quota) : "نامحدود"}
+              </p>
+            ))}
+          </div>
+        )}
         {form(
           "contracts",
           <>
@@ -384,12 +439,14 @@ export function PortalSettings({
               <input type="number" min={1} name="quota" />
             </label>
             <small>خدمات مجاز</small>
-            {categories.map((c) => (
-              <label key={c} className="check">
-                <input type="checkbox" name="categories" value={c} />
-                {c}
-              </label>
-            ))}
+            <div className="choice-grid">
+              {categories.map((c) => (
+                <label key={c} className="check">
+                  <input type="checkbox" name="categories" value={c} />
+                  {c}
+                </label>
+              ))}
+            </div>
           </>,
           (d, f) => ({
             ...d,
@@ -398,15 +455,26 @@ export function PortalSettings({
             categories: f.getAll("categories"),
           }),
         )}
-      </details>
-      <details>
-        <summary>اطلاعیه‌ها</summary>
-        {data.notices.map((n) => (
-          <div key={n.id} className="row">
-            {n.title}
-            {remove("news", n.id, n.title)}
+      </AdminPanel>
+      <AdminPanel
+        id="news"
+        current={tab}
+        title="اطلاعیه‌ها"
+        lead="اطلاعیه در بازه جلالی روی پرتال دیده می‌شود."
+      >
+        {!data.notices.length ? (
+          <div className="note-empty">
+            <p>اطلاعیه‌ای نیست</p>
+            <small>عنوان و متن را بنویسید و بازه نمایش را مشخص کنید.</small>
           </div>
-        ))}
+        ) : (
+          data.notices.map((n) => (
+            <div key={n.id} className="row admin-record">
+              {n.title}
+              {remove("news", n.id, n.title)}
+            </div>
+          ))
+        )}
         {form(
           "news",
           <>
@@ -438,15 +506,26 @@ export function PortalSettings({
             portal: Number(d.portal) || null,
           }),
         )}
-      </details>
-      <details>
-        <summary>کتابخانه فایل‌ها</summary>
-        {data.files.map((f) => (
-          <div key={f.id} className="row">
-            {f.title}
-            {remove("files", f.id, f.title)}
+      </AdminPanel>
+      <AdminPanel
+        id="files"
+        current={tab}
+        title="کتابخانه فایل‌ها"
+        lead="فایل تا ۲ مگابایت برای همه یا یک شرکت بارگذاری کنید."
+      >
+        {!data.files.length ? (
+          <div className="note-empty">
+            <p>فایلی بارگذاری نشده</p>
+            <small>عنوان را بنویسید و فایل را انتخاب کنید.</small>
           </div>
-        ))}
+        ) : (
+          data.files.map((f) => (
+            <div key={f.id} className="row admin-record">
+              {f.title}
+              {remove("files", f.id, f.title)}
+            </div>
+          ))
+        )}
         {form(
           "files",
           <>
@@ -479,7 +558,7 @@ export function PortalSettings({
             };
           },
         )}
-      </details>
-    </section>
+      </AdminPanel>
+    </AdminShell>
   );
 }

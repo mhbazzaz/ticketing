@@ -309,6 +309,10 @@ test.describe("administrator workflows", () => {
       .getByRole("navigation")
       .getByRole("button", { name: "پاسخ‌های آماده" })
       .click();
+    await page
+      .getByRole("navigation", { name: "بخش‌های این صفحه" })
+      .getByRole("button", { name: "پاسخ جدید" })
+      .click();
     await page.locator("[name=title]").fill(title);
     await page.locator("[name=body]").fill("سلام {{customer_name}}");
     await page.getByRole("button", { name: "ذخیره پاسخ" }).click();

@@ -92,6 +92,25 @@ const icons = [
   CalendarDays,
   PanelsTopLeft,
 ];
+const navGroups: Record<number, string> = {
+  12: "کار روزانه",
+  0: "کار روزانه",
+  1: "کار روزانه",
+  2: "کار روزانه",
+  3: "کار روزانه",
+  14: "کار روزانه",
+  15: "کار روزانه",
+  4: "عملیات",
+  5: "عملیات",
+  6: "عملیات",
+  7: "عملیات",
+  8: "عملیات",
+  11: "عملیات",
+  9: "مدیریت",
+  10: "مدیریت",
+  13: "مدیریت",
+  16: "مدیریت",
+};
 export default function Home() {
   const {
     data: me,
@@ -186,6 +205,11 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
   const menuButton = useRef<HTMLButtonElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   useEffect(() => {
+    sidebar.current
+      ?.querySelector<HTMLButtonElement>('nav [aria-current="page"]')
+      ?.scrollIntoView({ block: "nearest" });
+  }, [page, menu, railClosed]);
+  useEffect(() => {
     if (!menu) return;
     const desktop = window.matchMedia("(min-width:1121px)");
     const close = () => toggle(false);
@@ -203,7 +227,7 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
       window.removeEventListener("keydown", escape);
     };
   }, [menu]);
-  const { data: people = [] } = useSWR<User[]>(
+  const { data: people = [], isLoading: peopleLoading } = useSWR<User[]>(
     agent ? (modal || page === 2 ? "people" : "people?scope=staff") : null,
     (k: string) => api<User[]>(k),
   );
@@ -311,8 +335,9 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
       clearTimeout(wake);
     };
   }, [canRead, page, revalidate, reload, refreshCount]);
-  const { data: services = [] } = useSWR<Service[]>("services", (k: string) =>
-    api<Service[]>(k),
+  const { data: services = [], isLoading: servicesLoading } = useSWR<Service[]>(
+    "services",
+    (k: string) => api<Service[]>(k),
   );
   const categories = services.length
     ? services.map((s) => s.category)
@@ -351,7 +376,16 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   });
-  const props = { me, people, refresh, run, categories, services };
+  const props = {
+    me,
+    people,
+    peopleLoading,
+    refresh,
+    run,
+    categories,
+    services,
+    servicesLoading,
+  };
   function navigate(index: number) {
     go(index);
     setExtra({});
@@ -394,13 +428,13 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
           <span className="nav-label">تیکت جدید</span>
         </button>
         <nav aria-label="بخش‌ها">
-          {nav
-            .filter((x) => !x.hidden)
-            .sort((a, b) => a.position - b.position)
-            .map(({ title, i }) => {
-              const Icon = icons[i];
-              return (
-                ((i === 12 && !agent) ||
+          {["کار روزانه", "عملیات", "مدیریت"].map((group) => {
+            const items = nav
+              .filter((x) => !x.hidden && navGroups[x.i] === group)
+              .sort((a, b) => a.position - b.position)
+              .filter(
+                ({ i }) =>
+                  (i === 12 && !agent) ||
                   i === 1 ||
                   (i === 0 && canRead) ||
                   i === 9 ||
@@ -414,23 +448,39 @@ function Desk({ me, run, message }: { me: User; run: Run; message: string }) {
                         me.permissions?.includes("chat")) ||
                       (i === 11 && me.permissions?.includes("macros")) ||
                       (i === 7 && me.permissions?.includes("surveys")))) ||
-                  (i !== 12 && me.role === "admin")) && (
-                  <button
-                    key={i}
-                    aria-current={page === i ? "page" : undefined}
-                    data-section={i === 4 || i === 9 ? "start" : undefined}
-                    className={page === i ? "current" : ""}
-                    onClick={() => navigate(i)}
-                    aria-label={title}
-                    title={title}
-                  >
-                    <Icon />
-                    <span className="nav-label">{title}</span>
-                    {i === 0 && <b>{fa(active?.count ?? 0)}</b>}
-                  </button>
-                )
+                  (i !== 12 && me.role === "admin"),
               );
-            })}
+            if (!items.length) return null;
+            return (
+              <div
+                key={group}
+                className={
+                  "nav-block" + (group === "مدیریت" ? " nav-admin" : "")
+                }
+                role="group"
+                aria-label={group}
+              >
+                <p className="nav-group">{group}</p>
+                {items.map(({ title, i }) => {
+                  const Icon = icons[i];
+                  return (
+                    <button
+                      key={i}
+                      aria-current={page === i ? "page" : undefined}
+                      className={page === i ? "current" : ""}
+                      onClick={() => navigate(i)}
+                      aria-label={title}
+                      title={title}
+                    >
+                      <Icon />
+                      <span className="nav-label">{title}</span>
+                      {i === 0 && <b>{fa(active?.count ?? 0)}</b>}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
         </nav>
         <div className="profile line">
           <Avatar name={me.name} />

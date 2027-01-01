@@ -53,8 +53,12 @@ export class AccountsController {
   @Post("agents") agent(@Current() u: User, @Body() data: unknown) {
     return this.service.register(data, u);
   }
-  @Get("people") people(@Current() u: User, @Query("scope") scope?: string) {
-    return this.service.people(u, scope === "staff");
+  @Get("people") people(
+    @Current() u: User,
+    @Query() query: Record<string, string | undefined>,
+  ) {
+    if (query.page) return this.service.directory(u, query);
+    return this.service.people(u, query.scope === "staff");
   }
   @Post("agents/:id/access") access(
     @Current() u: User,

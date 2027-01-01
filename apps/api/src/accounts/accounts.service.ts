@@ -94,6 +94,18 @@ export class AccountsService {
     staff(u);
     return this.repo.people(staffOnly, u.id);
   }
+  directory(u: User, query: unknown) {
+    staff(u);
+    const f = parse(dto.directory, query);
+    return this.repo.directory(
+      f.scope === "staff",
+      u.id,
+      f.page,
+      f.size,
+      f.q,
+      f.role,
+    );
+  }
   access(u: User, id: number, data: unknown) {
     staff(u, true);
     return this.repo.access(id, parse(dto.access, data).permissions);

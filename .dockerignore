@@ -1,12 +1,39 @@
+# VCS, CI, and local tooling
 .git
 .github
+.gitignore
 .codex
+.agents
+skills-lock.json
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+
+# Dependencies and generated build output
 **/node_modules
 **/.next
 **/.turbo
 **/dist
-**/.env*
+**/*.tsbuildinfo
+**/next-env.d.ts
+
+# Secrets and local environment
+**/.env
+**/.env.*
+
+# Test, coverage, and browser artifacts
+coverage
 test-results
 playwright-report
+blob-report
+playwright/.cache
+.playwright-cli
+e2e
+playwright.config.ts
+
+# Docs, local uploads, and logs
 docs
+design-system
 upload
+*.log

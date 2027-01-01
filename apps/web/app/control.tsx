@@ -56,22 +56,33 @@ export function Issues({ ticket, run }: { ticket: number; run: Run }) {
           });
         }}
       >
-        <input name="title" placeholder="عنوان کار" required />
-        <input name="url" type="url" placeholder="پیوند یا خالی برای ایجاد" />
+        <label>
+          عنوان کار
+          <input name="title" required />
+        </label>
+        <label>
+          پیوند
+          <input name="url" type="url" />
+        </label>
         <button>ثبت کار</button>
       </form>
     </details>
   );
 }
-export function AuditLog({ admin }: { admin: boolean }) {
+export function AuditLog({
+  admin,
+  plain,
+}: {
+  admin: boolean;
+  plain?: boolean;
+}) {
   const [query, set] = useState("");
   const { data = [] } = useSWR<AuditRow[]>(
     admin ? "audit?" + query : "login-history",
     api,
   );
-  return (
-    <details>
-      <summary>{admin ? "رویدادهای امنیتی" : "تاریخچه ورود"}</summary>
+  const body = (
+    <>
       {admin && (
         <form
           className="row"
@@ -84,29 +95,68 @@ export function AuditLog({ admin }: { admin: boolean }) {
             );
           }}
         >
-          <input type="number" placeholder="شناسه کاربر" name="actor" />
-          <input name="event" placeholder="نام رویداد" />
+          <label>
+            شناسه کاربر
+            <input type="number" name="actor" />
+          </label>
+          <label>
+            نام رویداد
+            <input name="event" />
+          </label>
           <JalaliDate name="day" label="تاریخ" />
           <button>فیلتر گزارش</button>
         </form>
       )}
-      {!data.length
-        ? "رویدادی یافت نشد"
-        : data.map((r, i) => (
+      {!data.length ? (
+        <div className="note-empty">
+          <p>رویدادی یافت نشد</p>
+          <small>فیلتر را عوض کنید یا بعداً دوباره بررسی کنید.</small>
+        </div>
+      ) : (
+        data.map((r, i) => (
             <p key={i}>
               {date(r.created)} · {r.name} {r.actor && fa(r.actor)} ·{" "}
               <bdi>{r.event}</bdi> · {r.ip}
             </p>
-          ))}
+          ))
+      )}
+    </>
+  );
+  if (plain) return <div className="admin-section">{body}</div>;
+  return (
+    <details>
+      <summary>{admin ? "رویدادهای امنیتی" : "تاریخچه ورود"}</summary>
+      {body}
+    </details>
+  );
+}
+function ControlBlock({
+  panel,
+  id,
+  title,
+  children,
+}: {
+  panel?: string;
+  id: string;
+  title: string;
+  children: React.ReactNode;
+}) {
+  if (panel) return panel === id ? <div className="admin-section">{children}</div> : null;
+  return (
+    <details>
+      <summary>{title}</summary>
+      {children}
     </details>
   );
 }
 export function Controls({
   run,
   rights,
+  panel,
 }: {
   run: Run;
   rights: Record<string, string>;
+  panel?: string;
 }) {
   const { data: c, mutate } = useSWR<ControlPanel>("control", api);
   const { data: branding } = useSWR<{ sso: boolean }>("branding", api);
@@ -123,7 +173,12 @@ export function Controls({
       await mutate();
       await org();
     });
-  const name = <input name="name" required minLength={2} placeholder="نام" />;
+  const name = (
+    <label>
+      نام
+      <input name="name" required minLength={2} />
+    </label>
+  );
   const form = (
     kind: string,
     label: string,
@@ -133,7 +188,7 @@ export function Controls({
   ) => (
     <form
       key={key}
-      className="row"
+      className="stack control-form"
       onSubmit={(e) => {
         e.preventDefault();
         submit(
@@ -149,8 +204,12 @@ export function Controls({
   const a = c.rules.find((r) => r.person === who);
   return (
     <>
-      <details>
-        <summary>سیاست امنیتی</summary>
+      <ControlBlock panel={panel} id="policy" title="سیاست امنیتی">
+        {!panel && (
+          <p className="section-lead">
+            طول رمز، نشست و محدودیت ورود را یکجا ذخیره کنید.
+          </p>
+        )}
         {form(
           "policy",
           "ذخیره سیاست",
@@ -195,7 +254,7 @@ export function Controls({
                 <input dir="ltr" name={k} defaultValue={p[k].join(",")} />
               </label>
             ))}
-            <label>
+            <label className="check">
               <input
                 name="complex"
                 type="checkbox"
@@ -203,7 +262,7 @@ export function Controls({
               />
               حرف، رقم و نشانه
             </label>
-            <label>
+            <label className="check">
               <input
                 name="directory"
                 type="checkbox"
@@ -261,9 +320,8 @@ export function Controls({
         <button onClick={() => submit("sync", {})}>
           همگام‌سازی کاربران LDAP
         </button>
-      </details>
-      <details>
-        <summary>چارت سازمانی و نقش‌ها</summary>
+      </ControlBlock>
+      <ControlBlock panel={panel} id="org" title="چارت سازمانی و نقش‌ها">
         {c.units.map((t) => (
           <p key={t.id}>
             {c.units.find((x) => x.id === t.parent)?.name} / {t.name} ·{" "}
@@ -308,18 +366,19 @@ export function Controls({
           "ذخیره نقش",
           <>
             {name}
-            {Object.entries(rights).map(([v, label]) => (
-              <label key={v}>
-                <input type="checkbox" name="permissions" value={v} />
-                {label}
-              </label>
-            ))}
+            <div className="perm-grid">
+              {Object.entries(rights).map(([v, label]) => (
+                <label className="check" key={v}>
+                  <input type="checkbox" name="permissions" value={v} />
+                  {label}
+                </label>
+              ))}
+            </div>
           </>,
           (d, f) => ({ name: d.name, permissions: f.getAll("permissions") }),
         )}
-      </details>
-      <details>
-        <summary>دامنه دسترسی کاربران و شرکت‌ها</summary>
+      </ControlBlock>
+      <ControlBlock panel={panel} id="scope" title="دامنه دسترسی کاربران و شرکت‌ها">
         <label>
           کاربر
           <select value={who} onChange={(e) => pick(+e.target.value)}>
@@ -345,7 +404,7 @@ export function Controls({
                   {opts(c.units)}
                 </select>
               </label>
-              <label>
+              <label className="check">
                 <input
                   type="checkbox"
                   name="active"
@@ -458,28 +517,29 @@ export function Controls({
             x.id,
           ),
         )}
-      </details>
-      <details>
-        <summary>کلیدهای وب‌سرویس و وب‌هوک</summary>
+      </ControlBlock>
+      <ControlBlock panel={panel} id="keys" title="کلیدهای وب‌سرویس و وب‌هوک">
         <a href="/api/openapi.json">سند OpenAPI</a>
         {form(
           "key",
           "صدور کلید",
           <>
             {name}
-            {Object.entries({
-              tickets: "تیکت‌ها",
-              messages: "پیام‌های عمومی",
-              customers: "مشتریان",
-              companies: "شرکت‌ها",
-              articles: "مقالات",
-              reports: "گزارش‌ها",
-            }).map(([v, t]) => (
-              <label key={v}>
-                <input name="scopes" type="checkbox" value={v} />
-                {t}
-              </label>
-            ))}
+            <div className="perm-grid">
+              {Object.entries({
+                tickets: "تیکت‌ها",
+                messages: "پیام‌های عمومی",
+                customers: "مشتریان",
+                companies: "شرکت‌ها",
+                articles: "مقالات",
+                reports: "گزارش‌ها",
+              }).map(([v, t]) => (
+                <label className="check" key={v}>
+                  <input name="scopes" type="checkbox" value={v} />
+                  {t}
+                </label>
+              ))}
+            </div>
           </>,
           (d, f) => ({ name: d.name, scopes: f.getAll("scopes") }),
         )}
@@ -509,20 +569,28 @@ export function Controls({
           "ثبت وب‌هوک",
           <>
             {name}
-            <input required name="url" type="url" placeholder="نشانی HTTPS" />
-            <input name="alias" required placeholder="شناسه راز در محیط" />
-            {Object.entries({
-              created: "ایجاد",
-              updated: "تغییر",
-              reply: "پیام",
-              survey: "نظرسنجی",
-              breach: "نقض مهلت",
-            }).map(([v, t]) => (
-              <label key={v}>
-                <input name="events" type="checkbox" value={v} />
-                {t}
-              </label>
-            ))}
+            <label>
+              نشانی HTTPS
+              <input required name="url" type="url" dir="ltr" />
+            </label>
+            <label>
+              شناسه راز در محیط
+              <input name="alias" required dir="ltr" />
+            </label>
+            <div className="perm-grid">
+              {Object.entries({
+                created: "ایجاد",
+                updated: "تغییر",
+                reply: "پیام",
+                survey: "نظرسنجی",
+                breach: "نقض مهلت",
+              }).map(([v, t]) => (
+                <label className="check" key={v}>
+                  <input name="events" type="checkbox" value={v} />
+                  {t}
+                </label>
+              ))}
+            </div>
           </>,
           (d, f) => ({ ...d, events: f.getAll("events"), enabled: true }),
         )}
@@ -538,7 +606,7 @@ export function Controls({
             )}
           </p>
         ))}
-      </details>
+      </ControlBlock>
     </>
   );
 }
